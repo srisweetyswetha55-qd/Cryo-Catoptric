@@ -606,6 +606,21 @@ function render() {
     drawIceMotes();
   }
   drawStateOverlay();
+  drawReflectorAngle();
+}
+
+function drawReflectorAngle() {
+  const angleDegrees = Number((reflectorAngle * 180 / Math.PI).toFixed(1));
+  const angleLabel = `${angleDegrees >= 0 ? "+" : ""}${angleDegrees.toFixed(1)}°`;
+  context.fillStyle = "rgba(4, 17, 26, 0.84)";
+  context.fillRect(18, 54, 170, 28);
+  context.strokeStyle = "rgba(101, 225, 243, 0.42)";
+  context.strokeRect(18, 54, 170, 28);
+  context.font = "600 12px Segoe UI, Arial, sans-serif";
+  context.fillStyle = "#b5f5ff";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText(`REFLECTOR ${angleLabel}`, 30, 68);
 }
 
 function runGameLoop(timestamp) {
