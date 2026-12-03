@@ -49,6 +49,20 @@ const APERTURE_ROTATION_KEYS = Object.freeze({
   q: "left",
   e: "right",
 });
+const SHUTTER_GEOMETRY = Object.freeze({
+  centerX: width / 2,
+  y: 238,
+  frameWidth: 240,
+  frameHeight: 34,
+  maxOpening: 210,
+  defaultOpening: 0,
+  adjustmentStep: 35,
+  smoothing: 12,
+});
+const SHUTTER_ADJUSTMENT_KEYS = Object.freeze({
+  "[": -1,
+  "]": 1,
+});
 
 function polygon(points, fill, stroke) {
   context.beginPath();
@@ -529,7 +543,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 
 const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
-  [GAME_STATES.PLAYING]: "Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. A/D rotate reflector 1; left/right arrows rotate reflector 2. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
+  [GAME_STATES.PLAYING]: "Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. A/D rotate reflector 1; left/right arrows rotate reflector 2. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
@@ -546,6 +560,8 @@ let apertureWidth = APERTURE_GEOMETRY.defaultWidth;
 let apertureAngle = 0;
 let targetApertureAngle = 0;
 const apertureRotationInput = { left: false, right: false };
+let shutterOpening = SHUTTER_GEOMETRY.defaultOpening;
+let targetShutterOpening = SHUTTER_GEOMETRY.defaultOpening;
 const reflectors = REFLECTOR_LAYOUT.map((layout) => ({
   ...layout,
   angle: 0,
@@ -626,6 +642,12 @@ function update(deltaTime) {
   apertureAngle += (targetApertureAngle - apertureAngle) * rotationStep;
   if (Math.abs(targetApertureAngle - apertureAngle) < 0.0001) {
     apertureAngle = targetApertureAngle;
+  }
+
+  const shutterStep = 1 - Math.exp(-SHUTTER_GEOMETRY.smoothing * deltaTime);
+  shutterOpening += (targetShutterOpening - shutterOpening) * shutterStep;
+  if (Math.abs(targetShutterOpening - shutterOpening) < 0.05) {
+    shutterOpening = targetShutterOpening;
   }
 
   currentLightPath = calculateLightPath();
@@ -721,6 +743,59 @@ function drawAperture() {
   context.stroke();
   context.shadowBlur = 0;
   context.restore();
+}
+
+function drawShutter() {
+  const { centerX, y, frameWidth, frameHeight, maxOpening } = SHUTTER_GEOMETRY;
+  const opening = Math.max(0, Math.min(maxOpening, shutterOpening));
+  const halfFrameWidth = frameWidth / 2;
+  const halfFrameHeight = frameHeight / 2;
+  const bladeWidth = (frameWidth - opening) / 2;
+  const glow = opening > 0 ? 11 : 4;
+
+  context.save();
+  context.translate(centerX, y);
+  context.fillStyle = "rgba(3, 13, 22, 0.96)";
+  context.fillRect(-halfFrameWidth, -halfFrameHeight, frameWidth, frameHeight);
+
+  for (const side of [-1, 1]) {
+    const bladeX = side < 0 ? -halfFrameWidth : opening / 2;
+    context.fillStyle = "rgba(23, 62, 79, 0.98)";
+    context.fillRect(bladeX, -halfFrameHeight + 3, bladeWidth, frameHeight - 6);
+    context.fillStyle = "rgba(108, 202, 220, 0.44)";
+    context.fillRect(
+      bladeX + (side < 0 ? bladeWidth - 3 : 0),
+      -halfFrameHeight + 5,
+      3,
+      frameHeight - 10
+    );
+  }
+
+  context.shadowColor = "#62e9ff";
+  context.shadowBlur = glow;
+  context.strokeStyle = opening > 0 ? "#70eaff" : "#438b9f";
+  context.lineWidth = 2;
+  context.strokeRect(-halfFrameWidth, -halfFrameHeight, frameWidth, frameHeight);
+  context.shadowBlur = 0;
+  context.strokeStyle = "rgba(157, 241, 252, 0.46)";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(-halfFrameWidth + 4, -halfFrameHeight + 4);
+  context.lineTo(halfFrameWidth - 4, -halfFrameHeight + 4);
+  context.moveTo(-halfFrameWidth + 4, halfFrameHeight - 4);
+  context.lineTo(halfFrameWidth - 4, halfFrameHeight - 4);
+  context.stroke();
+  context.restore();
+
+  context.font = "600 8px Segoe UI, Arial, sans-serif";
+  context.fillStyle = "rgba(182, 244, 252, 0.84)";
+  context.textAlign = "center";
+  context.textBaseline = "bottom";
+  context.fillText(
+    "SECURITY SHUTTER",
+    centerX,
+    y - halfFrameHeight - 4
+  );
 }
 
 function reflectDirection(direction, normal) {
@@ -871,6 +946,31 @@ function findApertureCrossing(source, target) {
   };
 }
 
+function findShutterCrossing(source, target) {
+  const verticalDistance = target.y - source.y;
+  if (Math.abs(verticalDistance) < 1e-10) {
+    return { point: null, passes: true };
+  }
+
+  const amount = (SHUTTER_GEOMETRY.y - source.y) / verticalDistance;
+  if (amount < 0 || amount > 1) {
+    return { point: null, passes: true };
+  }
+
+  const point = {
+    x: source.x + (target.x - source.x) * amount,
+    y: SHUTTER_GEOMETRY.y,
+  };
+  const withinFrame = Math.abs(point.x - SHUTTER_GEOMETRY.centerX)
+    <= SHUTTER_GEOMETRY.frameWidth / 2;
+  const withinOpening = shutterOpening > 0
+    && Math.abs(point.x - SHUTTER_GEOMETRY.centerX) <= shutterOpening / 2;
+  return {
+    point,
+    passes: !withinFrame || withinOpening,
+  };
+}
+
 function traceLightPath(surfaceOffset) {
   const [primary] = reflectors;
   const source = { x: SUNLIGHT_SOURCE.x, y: SUNLIGHT_SOURCE.y + 10 };
@@ -884,7 +984,24 @@ function traceLightPath(surfaceOffset) {
       finalRay: null,
       firstReflection: null,
       aperturePassed: false,
+      shutterPassed: false,
       aperturePoint: apertureCrossing.point,
+      shutterPoint: null,
+    };
+  }
+
+  const shutterCrossing = findShutterCrossing(source, firstReflection.hit);
+  if (!shutterCrossing.passes) {
+    return {
+      segments: [{ start: source, end: shutterCrossing.point, reflected: false }],
+      reflectorHits: [],
+      receiverRays: [],
+      finalRay: null,
+      firstReflection: null,
+      aperturePassed: true,
+      shutterPassed: false,
+      aperturePoint: apertureCrossing.point,
+      shutterPoint: shutterCrossing.point,
     };
   }
 
@@ -969,7 +1086,9 @@ function traceLightPath(surfaceOffset) {
     finalRay: reflectionCount >= 2 ? terminalRay : null,
     firstReflection,
     aperturePassed: true,
+    shutterPassed: true,
     aperturePoint: apertureCrossing.point,
+    shutterPoint: shutterCrossing.point,
   };
 }
 
@@ -1000,6 +1119,7 @@ function calculateLightPath() {
     receiverRays: paths.flatMap((path) => path.receiverRays),
     finalRay: centralPath.finalRay,
     aperturePassedPaths: paths.filter((path) => path.aperturePassed).length,
+    shutterPassedPaths: paths.filter((path) => path.shutterPassed).length,
   };
 }
 
@@ -1224,6 +1344,7 @@ function render() {
     drawParabolicReflector(context, reflector);
   }
   drawLightRays(currentLightPath);
+  drawShutter();
   for (const reflector of reflectors) {
     drawRotationHub(context, reflector);
     drawReflectorLabel(reflector);
@@ -1235,6 +1356,7 @@ function render() {
   drawStateOverlay();
   drawReflectorAngle();
   drawApertureStatus();
+  drawShutterStatus();
   drawObjectiveStatus();
 }
 
@@ -1284,17 +1406,36 @@ function drawApertureStatus() {
   );
 }
 
+function drawShutterStatus() {
+  const percentOpen = Math.round(
+    shutterOpening / SHUTTER_GEOMETRY.maxOpening * 100
+  );
+  context.fillStyle = "rgba(4, 17, 26, 0.84)";
+  context.fillRect(18, 126, 220, 20);
+  context.strokeStyle = "rgba(101, 225, 243, 0.42)";
+  context.strokeRect(18, 126, 220, 20);
+  context.font = "600 10px Segoe UI, Arial, sans-serif";
+  context.fillStyle = "#b5f5ff";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText(
+    `SHUTTER ${percentOpen}% OPEN  ${currentLightPath.shutterPassedPaths}/${LIGHT_RAY_OFFSETS.length} RAYS`,
+    28,
+    136
+  );
+}
+
 function drawObjectiveStatus() {
   const activeCount = receivers.filter((receiver) => receiver.active).length;
   context.fillStyle = "rgba(4, 17, 26, 0.84)";
-  context.fillRect(18, 126, 190, 24);
+  context.fillRect(18, 152, 190, 24);
   context.strokeStyle = "rgba(101, 225, 243, 0.42)";
-  context.strokeRect(18, 126, 190, 24);
+  context.strokeRect(18, 152, 190, 24);
   context.font = "600 11px Segoe UI, Arial, sans-serif";
   context.fillStyle = activeCount === receivers.length ? "#b9ffef" : "#b5f5ff";
   context.textAlign = "left";
   context.textBaseline = "middle";
-  context.fillText(`OBJECTIVE  ${activeCount} / ${receivers.length} RECEIVERS`, 28, 138);
+  context.fillText(`OBJECTIVE  ${activeCount} / ${receivers.length} RECEIVERS`, 28, 164);
 }
 
 function runGameLoop(timestamp) {
@@ -1356,7 +1497,7 @@ function drawStateOverlay() {
     context.textAlign = "right";
     context.fillStyle = "rgba(198, 239, 247, 0.76)";
     context.font = "600 8px Segoe UI, Arial, sans-serif";
-    context.fillText("↑/↓ SIZE  •  Q/E APERTURE  •  A/D R1  •  ←/→ R2  •  1/2 SELECT  •  MOUSE AIM  •  ESC PAUSE", width - 20, 32);
+    context.fillText("↑/↓ SIZE • Q/E APERTURE • S SHUTTER • [/] OPENING • A/D R1 • ←/→ R2 • 1/2 SELECT • ESC PAUSE", width - 120, 32);
     return;
   }
 
@@ -1442,6 +1583,8 @@ function startGame() {
   targetApertureAngle = 0;
   apertureRotationInput.left = false;
   apertureRotationInput.right = false;
+  shutterOpening = SHUTTER_GEOMETRY.defaultOpening;
+  targetShutterOpening = SHUTTER_GEOMETRY.defaultOpening;
   selectedReflectorIndex = 0;
   for (const reflector of reflectors) {
     reflector.angle = 0;
@@ -1505,6 +1648,37 @@ function adjustAperture(direction) {
   render();
 }
 
+function updateShutterStatusMessage() {
+  const percentOpen = Math.round(
+    targetShutterOpening / SHUTTER_GEOMETRY.maxOpening * 100
+  );
+  canvasStatus.textContent = `Shutter opening target ${percentOpen}%. ${STATE_MESSAGES[gameState]}`;
+  render();
+}
+
+function toggleShutter() {
+  targetShutterOpening = targetShutterOpening > 0
+    ? SHUTTER_GEOMETRY.defaultOpening
+    : SHUTTER_GEOMETRY.maxOpening;
+  updateShutterStatusMessage();
+}
+
+function adjustShutter(direction) {
+  const nextOpening = Math.max(
+    SHUTTER_GEOMETRY.defaultOpening,
+    Math.min(
+      SHUTTER_GEOMETRY.maxOpening,
+      targetShutterOpening + direction * SHUTTER_GEOMETRY.adjustmentStep
+    )
+  );
+  if (nextOpening === targetShutterOpening) {
+    return;
+  }
+
+  targetShutterOpening = nextOpening;
+  updateShutterStatusMessage();
+}
+
 function selectReflector(index) {
   selectedReflectorIndex = index;
   const reflector = reflectors[index];
@@ -1518,11 +1692,13 @@ function handleKeyDown(event) {
   const key = event.key.toLowerCase();
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
   const apertureRotationDirection = APERTURE_ROTATION_KEYS[key];
+  const shutterAdjustment = SHUTTER_ADJUSTMENT_KEYS[key];
   const apertureDirection = key === "arrowup" ? 1 : key === "arrowdown" ? -1 : 0;
   const isSelectionKey = key === "1" || key === "2";
   const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r"
     || key === "m" || isSelectionKey || Boolean(rotationControl)
-    || Boolean(apertureRotationDirection) || apertureDirection !== 0;
+    || Boolean(apertureRotationDirection) || apertureDirection !== 0
+    || key === "s" || typeof shutterAdjustment === "number";
   if (isActionKey) {
     event.preventDefault();
   }
@@ -1531,6 +1707,10 @@ function handleKeyDown(event) {
     adjustAperture(apertureDirection);
   } else if (gameState === GAME_STATES.PLAYING && apertureRotationDirection) {
     apertureRotationInput[apertureRotationDirection] = true;
+  } else if (gameState === GAME_STATES.PLAYING && key === "s" && !event.repeat) {
+    toggleShutter();
+  } else if (gameState === GAME_STATES.PLAYING && typeof shutterAdjustment === "number") {
+    adjustShutter(shutterAdjustment);
   } else if (gameState === GAME_STATES.PLAYING && rotationControl) {
     selectReflector(rotationControl.reflectorIndex);
     reflectors[rotationControl.reflectorIndex].rotationInput[rotationControl.direction] = true;
@@ -1650,6 +1830,13 @@ window.CryoCatoptricGame = Object.freeze({
     minAngle: APERTURE_GEOMETRY.minAngle,
     maxAngle: APERTURE_GEOMETRY.maxAngle,
     passingRays: currentLightPath.aperturePassedPaths,
+  }),
+  getShutterState: () => ({
+    opening: shutterOpening,
+    targetOpening: targetShutterOpening,
+    maxOpening: SHUTTER_GEOMETRY.maxOpening,
+    percentOpen: Math.round(shutterOpening / SHUTTER_GEOMETRY.maxOpening * 100),
+    passingRays: currentLightPath.shutterPassedPaths,
   }),
   selectReflector: (id) => {
     const index = reflectors.findIndex((reflector) => reflector.id === id);
