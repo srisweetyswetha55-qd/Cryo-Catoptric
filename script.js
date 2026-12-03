@@ -826,6 +826,7 @@ const RECEIVER_CHARGE_DECAY = 0.25;
 const RECEIVER_INCIDENCE_LIMIT = -Math.cos(Math.PI / 4);
 const ENERGY_CAPACITY = 100;
 const ENERGY_DRAIN_RATE = 1;
+const LEVEL_TWO_RAY_ENERGY_DRAIN_RATE = 0.14;
 const LOW_ENERGY_THRESHOLD = 25;
 
 const ALLOWED_TRANSITIONS = Object.freeze({
@@ -854,6 +855,9 @@ const STATE_MESSAGES = Object.freeze({
 function getStateMessage(state = gameState) {
   if (state === GAME_STATES.PLAYING && currentLevel === 1) {
     return "Level 1 tutorial: direct the sunlight through both reflectors to Solar 01. Use A/D and left/right to aim; press Escape to pause.";
+  }
+  if (state === GAME_STATES.PLAYING && currentLevel > 1) {
+    return `Level ${currentLevel}: each ray passing the shutter consumes extra energy; reaching zero ends the run. ${STATE_MESSAGES[state]}`;
   }
   return STATE_MESSAGES[state];
 }
@@ -1101,6 +1105,17 @@ function updateLevelOneObjectives(path) {
   }
 }
 
+function updateLevelTwoObjectives() {
+  if (currentLevel === 1 || gameState !== GAME_STATES.PLAYING) {
+    return;
+  }
+
+  const activeReceivers = getActiveReceivers();
+  if (activeReceivers.length > 0 && activeReceivers.every((receiver) => receiver.active)) {
+    completeLevel();
+  }
+}
+
 const iceMotes = Array.from({ length: 22 }, (_, index) => ({
   x: (index * 137 + 59) % width,
   y: (index * 89 + 31) % height,
@@ -1116,6 +1131,9 @@ function update(deltaTime) {
   }
 
   updateEnergy(deltaTime);
+  if (gameState !== GAME_STATES.PLAYING) {
+    return;
+  }
 
   const rotationStep = 1 - Math.exp(-REFLECTOR_SMOOTHING * deltaTime);
   for (const reflector of reflectors) {
@@ -1170,6 +1188,10 @@ function update(deltaTime) {
   if (gameState !== GAME_STATES.PLAYING) {
     return;
   }
+  updateLevelTwoObjectives();
+  if (gameState !== GAME_STATES.PLAYING) {
+    return;
+  }
 
   for (const mote of iceMotes) {
     mote.y += mote.speed * deltaTime;
@@ -1187,7 +1209,7 @@ function update(deltaTime) {
 }
 
 function updateEnergy(deltaTime) {
-  energy = Math.max(0, energy - ENERGY_DRAIN_RATE * deltaTime);
+  energy = Math.max(0, energy - getEnergyDrainRate() * deltaTime);
   totalEnergyConsumed = ENERGY_CAPACITY - energy;
 
   const warning = energy <= 0
@@ -1195,14 +1217,27 @@ function updateEnergy(deltaTime) {
     : energy <= LOW_ENERGY_THRESHOLD
       ? "low"
       : "normal";
-  if (warning === lastEnergyWarning) {
-    return;
+  if (warning !== lastEnergyWarning) {
+    lastEnergyWarning = warning;
+    if (warning !== "normal") {
+      setCanvasStatus(getStateMessage());
+    }
   }
 
-  lastEnergyWarning = warning;
-  if (warning !== "normal") {
-    setCanvasStatus(getStateMessage());
+  if (energy <= 0 && currentLevel > 1 && gameState === GAME_STATES.PLAYING) {
+    endGame();
   }
+}
+
+function getEnergyDrainRate() {
+  if (currentLevel === 1) {
+    return ENERGY_DRAIN_RATE;
+  }
+
+  const poweredRayCount = currentLightPath.paths.filter(
+    (path) => path.aperturePassed && path.shutterPassed
+  ).length;
+  return ENERGY_DRAIN_RATE + poweredRayCount * LEVEL_TWO_RAY_ENERGY_DRAIN_RATE;
 }
 
 function updateFrostFractures() {
@@ -2636,6 +2671,8 @@ function drawEnergyMeter() {
   const low = energy <= LOW_ENERGY_THRESHOLD;
   const warningColor = depleted ? "#ff5b73" : "#ffc15b";
   const meterColor = low ? warningColor : "#5cecff";
+  const drainRate = getEnergyDrainRate();
+  const drainLabel = Number.isInteger(drainRate) ? drainRate : drainRate.toFixed(1);
 
   context.fillStyle = "rgba(4, 17, 26, 0.88)";
   context.fillRect(x, y, panelWidth, panelHeight);
@@ -2650,8 +2687,8 @@ function drawEnergyMeter() {
   const label = depleted
     ? `ENERGY DEPLETED  ${percent}%`
     : low
-      ? `LOW ENERGY  ${percent}%  USE ${ENERGY_DRAIN_RATE}/s`
-      : `ENERGY  ${percent}%  USE ${ENERGY_DRAIN_RATE}/s`;
+      ? `LOW ENERGY  ${percent}%  USE ${drainLabel}/s`
+      : `ENERGY  ${percent}%  USE ${drainLabel}/s`;
   context.fillText(label, x + 10, y + 11);
 
   const meterX = x + 10;
@@ -3063,13 +3100,17 @@ function startGame() {
   energy = ENERGY_CAPACITY;
   totalEnergyConsumed = 0;
   lastEnergyWarning = "normal";
-  apertureWidth = APERTURE_GEOMETRY.maxWidth;
+  apertureWidth = currentLevel === 1
+    ? APERTURE_GEOMETRY.maxWidth
+    : APERTURE_GEOMETRY.defaultWidth;
   apertureAngle = 0;
   targetApertureAngle = 0;
   apertureRotationInput.left = false;
   apertureRotationInput.right = false;
-  shutterOpening = SHUTTER_GEOMETRY.maxOpening;
-  targetShutterOpening = SHUTTER_GEOMETRY.maxOpening;
+  shutterOpening = currentLevel === 1
+    ? SHUTTER_GEOMETRY.maxOpening
+    : SHUTTER_GEOMETRY.defaultOpening;
+  targetShutterOpening = shutterOpening;
   selectedReflectorIndex = 0;
   for (const reflector of reflectors) {
     reflector.angle = 0;
@@ -3119,6 +3160,9 @@ function advanceLevel() {
   currentLevel += 1;
   activeBarrierPhaseIndex = 0;
   barrierPhaseElapsed = 0;
+  energy = ENERGY_CAPACITY;
+  totalEnergyConsumed = 0;
+  lastEnergyWarning = "normal";
   colourBarriers.forEach((barrier, index) => {
     barrier.targetActive = index === activeBarrierPhaseIndex;
     barrier.activation = Number(barrier.targetActive);
@@ -3372,7 +3416,7 @@ window.CryoCatoptricGame = Object.freeze({
     capacity: ENERGY_CAPACITY,
     percent: Math.round(energy / ENERGY_CAPACITY * 100),
     consumed: totalEnergyConsumed,
-    drainRate: ENERGY_DRAIN_RATE,
+    drainRate: getEnergyDrainRate(),
     low: energy > 0 && energy <= LOW_ENERGY_THRESHOLD,
     depleted: energy <= 0,
   }),
