@@ -467,6 +467,9 @@ const MIN_REFLECTOR_ANGLE = -Math.PI / 4;
 const MAX_REFLECTOR_ANGLE = Math.PI / 4;
 const REFLECTOR_ROTATION_SPEED = Math.PI * 0.75;
 const REFLECTOR_SMOOTHING = 14;
+const RECEIVER_CHARGE_DURATION = 0.6;
+const RECEIVER_CHARGE_DECAY = 0.25;
+const RECEIVER_INCIDENCE_LIMIT = -Math.cos(Math.PI / 4);
 
 const ALLOWED_TRANSITIONS = Object.freeze({
   [GAME_STATES.MENU]: [GAME_STATES.PLAYING],
@@ -501,8 +504,32 @@ let reflectorAngle = 0;
 let targetReflectorAngle = 0;
 const rotationInput = { left: false, right: false };
 const receivers = [
-  { id: "solar-01", label: "SOLAR 01", x: 185, y: 234, activationRadius: 20, active: false },
-  { id: "solar-02", label: "SOLAR 02", x: 600, y: 367, activationRadius: 20, active: false },
+  {
+    id: "solar-01",
+    label: "SOLAR 01",
+    x: 185,
+    y: 234,
+    normalX: 1,
+    normalY: 0,
+    activationRadius: 20,
+    alignmentTolerance: 9,
+    charge: 0,
+    active: false,
+    activationTime: 0,
+  },
+  {
+    id: "solar-02",
+    label: "SOLAR 02",
+    x: 600,
+    y: 367,
+    normalX: -1,
+    normalY: 0,
+    activationRadius: 20,
+    alignmentTolerance: 9,
+    charge: 0,
+    active: false,
+    activationTime: 0,
+  },
 ];
 let currentLightPath = calculateLightPath();
 
@@ -535,7 +562,7 @@ function update(deltaTime) {
   }
 
   currentLightPath = calculateLightPath();
-  updateReceiverStates(currentLightPath);
+  updateReceiverStates(currentLightPath, deltaTime);
 
   animationTime += deltaTime;
   for (const mote of iceMotes) {
@@ -705,16 +732,52 @@ function distanceToRaySegment(x, y, path) {
   return Math.hypot(x - closestX, y - closestY);
 }
 
-function updateReceiverStates(path) {
+function updateReceiverStates(path, deltaTime) {
+  const newlyActivated = [];
   for (const receiver of receivers) {
-    receiver.active = distanceToRaySegment(receiver.x, receiver.y, path) <= receiver.activationRadius;
+    if (receiver.active) {
+      receiver.activationTime += deltaTime;
+      continue;
+    }
+
+    const incidence = path.reflectedDirection.x * receiver.normalX
+      + path.reflectedDirection.y * receiver.normalY;
+    const aligned = distanceToRaySegment(receiver.x, receiver.y, path) <= receiver.alignmentTolerance
+      && incidence <= RECEIVER_INCIDENCE_LIMIT;
+
+    if (aligned) {
+      receiver.charge = Math.min(1, receiver.charge + deltaTime / RECEIVER_CHARGE_DURATION);
+      if (receiver.charge === 1) {
+        receiver.active = true;
+        receiver.activationTime = 0;
+        newlyActivated.push(receiver);
+      }
+    } else {
+      receiver.charge = Math.max(0, receiver.charge - deltaTime / RECEIVER_CHARGE_DECAY);
+    }
+  }
+
+  if (newlyActivated.length > 0) {
+    const activeCount = receivers.filter((receiver) => receiver.active).length;
+    const objectiveMessage = activeCount === receivers.length
+      ? "All solar receivers are active. Objective complete."
+      : `${activeCount} of ${receivers.length} solar receivers active.`;
+    canvasStatus.textContent = `${newlyActivated.map((receiver) => receiver.label).join(" and ")} activated. ${objectiveMessage} ${STATE_MESSAGES[gameState]}`;
   }
 }
 
 function drawReceivers() {
   for (const receiver of receivers) {
     const color = receiver.active ? "#a9f8ff" : "#47cfe5";
-    const glow = receiver.active ? 20 : 10;
+    const pulse = receiver.active
+      ? (Math.sin(receiver.activationTime * 5) + 1) / 2
+      : receiver.charge;
+    const glow = receiver.active ? 18 + pulse * 12 : 10 + receiver.charge * 8;
+    const status = receiver.active
+      ? "ACTIVE"
+      : receiver.charge > 0
+        ? `CHARGING ${Math.floor(receiver.charge * 100)}%`
+        : "IDLE";
 
     context.save();
     context.setLineDash([4, 5]);
@@ -746,6 +809,29 @@ function drawReceivers() {
     context.stroke();
 
     context.shadowBlur = 0;
+    if (receiver.active) {
+      const waveProgress = (receiver.activationTime % 1.2) / 1.2;
+      context.globalAlpha = 1 - waveProgress;
+      context.beginPath();
+      context.arc(receiver.x, receiver.y, 13 + waveProgress * 15, 0, Math.PI * 2);
+      context.strokeStyle = "#a9f8ff";
+      context.lineWidth = 2;
+      context.stroke();
+      context.globalAlpha = 1;
+    } else if (receiver.charge > 0) {
+      context.beginPath();
+      context.arc(
+        receiver.x,
+        receiver.y,
+        16,
+        -Math.PI / 2,
+        -Math.PI / 2 + receiver.charge * Math.PI * 2
+      );
+      context.strokeStyle = "#dffeff";
+      context.lineWidth = 2;
+      context.stroke();
+    }
+
     context.beginPath();
     context.arc(receiver.x, receiver.y, receiver.active ? 5 : 3, 0, Math.PI * 2);
     context.fillStyle = receiver.active ? "#f0ffff" : "#48d7ed";
@@ -755,7 +841,7 @@ function drawReceivers() {
     context.textAlign = "center";
     context.textBaseline = "top";
     context.fillStyle = receiver.active ? "#dffeff" : "#7bc9d9";
-    context.fillText(`${receiver.label}  ${receiver.active ? "ACTIVE" : "IDLE"}`, receiver.x, receiver.y + 25);
+    context.fillText(`${receiver.label}  ${status}`, receiver.x, receiver.y + 25);
     context.restore();
   }
 }
@@ -774,6 +860,7 @@ function render() {
   drawReceivers();
   drawStateOverlay();
   drawReflectorAngle();
+  drawObjectiveStatus();
 }
 
 function drawReflectorAngle() {
@@ -788,6 +875,19 @@ function drawReflectorAngle() {
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(`REFLECTOR ${angleLabel}`, 30, 68);
+}
+
+function drawObjectiveStatus() {
+  const activeCount = receivers.filter((receiver) => receiver.active).length;
+  context.fillStyle = "rgba(4, 17, 26, 0.84)";
+  context.fillRect(18, 88, 190, 26);
+  context.strokeStyle = "rgba(101, 225, 243, 0.42)";
+  context.strokeRect(18, 88, 190, 26);
+  context.font = "600 11px Segoe UI, Arial, sans-serif";
+  context.fillStyle = activeCount === receivers.length ? "#b9ffef" : "#b5f5ff";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText(`OBJECTIVE  ${activeCount} / ${receivers.length} RECEIVERS`, 28, 101);
 }
 
 function runGameLoop(timestamp) {
@@ -928,7 +1028,9 @@ function startGame() {
   reflectorAngle = 0;
   targetReflectorAngle = 0;
   for (const receiver of receivers) {
+    receiver.charge = 0;
     receiver.active = false;
+    receiver.activationTime = 0;
   }
   currentLightPath = calculateLightPath();
   setGameState(GAME_STATES.PLAYING);
@@ -1036,7 +1138,7 @@ window.CryoCatoptricGame = Object.freeze({
   getReflectorAngle: () => reflectorAngle,
   getReflectorTargetAngle: () => targetReflectorAngle,
   getLightPath: calculateLightPath,
-  getReceiverStatuses: () => receivers.map(({ id, active }) => ({ id, active })),
+  getReceiverStatuses: () => receivers.map(({ id, active, charge }) => ({ id, active, charge })),
   start: startGame,
   pause: pauseGame,
   resume: resumeGame,
