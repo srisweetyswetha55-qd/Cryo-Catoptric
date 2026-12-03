@@ -117,6 +117,44 @@ const ICE_OBSTACLES = Object.freeze([
     ]),
   }),
 ]);
+const FROST_FRACTURE_LAYOUT = Object.freeze([
+  Object.freeze({
+    id: "frost-fracture-01",
+    x: 326,
+    y: 296,
+    radius: 10,
+    warningRadius: 30,
+    travelX: 22,
+    travelY: 12,
+    speed: 0.72,
+    phase: 0.4,
+    vertices: Object.freeze([
+      [-9, 4], [-5, -3], [-6, -8], [-1, -6], [3, -9],
+      [3, -3], [9, 1], [3, 4], [1, 9], [-3, 5],
+    ]),
+  }),
+  Object.freeze({
+    id: "frost-fracture-02",
+    x: 490,
+    y: 305,
+    radius: 11,
+    warningRadius: 32,
+    travelX: 18,
+    travelY: 10,
+    speed: 0.58,
+    phase: 2.1,
+    vertices: Object.freeze([
+      [-10, 2], [-5, -4], [-4, -10], [1, -5], [8, -8],
+      [5, -1], [10, 4], [3, 5], [-1, 10], [-4, 4],
+    ]),
+  }),
+]);
+const frostFractures = FROST_FRACTURE_LAYOUT.map((layout) => ({
+  ...layout,
+  baseX: layout.x,
+  baseY: layout.y,
+}));
+const ICE_HAZARDS = Object.freeze([...ICE_OBSTACLES, ...frostFractures]);
 
 function polygon(points, fill, stroke) {
   context.beginPath();
@@ -598,7 +636,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 
 const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
-  [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Ice hazards block beams and glow when a ray is nearby. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
+  [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Ice hazards and moving frost fractures block beams and glow when a ray is nearby. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
@@ -718,10 +756,11 @@ function update(deltaTime) {
     shutterOpening = targetShutterOpening;
   }
 
+  animationTime += deltaTime;
+  updateFrostFractures();
   currentLightPath = calculateLightPath();
   updateReceiverStates(currentLightPath, deltaTime);
 
-  animationTime += deltaTime;
   for (const mote of iceMotes) {
     mote.y += mote.speed * deltaTime;
     mote.x += Math.sin(animationTime * 0.8 + mote.phase) * mote.drift * deltaTime;
@@ -734,6 +773,14 @@ function update(deltaTime) {
     } else if (mote.x > width + 4) {
       mote.x = -4;
     }
+  }
+}
+
+function updateFrostFractures() {
+  for (const fracture of frostFractures) {
+    const movementPhase = animationTime * fracture.speed + fracture.phase;
+    fracture.x = fracture.baseX + Math.sin(movementPhase) * fracture.travelX;
+    fracture.y = fracture.baseY + Math.cos(movementPhase * 0.78) * fracture.travelY;
   }
 }
 
@@ -967,48 +1014,52 @@ function drawFrostValves() {
   }
 }
 
-function drawIceObstacles() {
+function drawIceHazards() {
   const collisionCounts = new Map();
   for (const hit of currentLightPath.obstacleHits) {
     collisionCounts.set(hit.id, (collisionCounts.get(hit.id) ?? 0) + 1);
   }
   const warningIds = new Set(currentLightPath.obstacleWarnings);
 
-  for (const obstacle of ICE_OBSTACLES) {
-    const collisionCount = collisionCounts.get(obstacle.id) ?? 0;
-    const warningActive = collisionCount > 0 || warningIds.has(obstacle.id);
+  for (const hazard of ICE_HAZARDS) {
+    const collisionCount = collisionCounts.get(hazard.id) ?? 0;
+    const warningActive = collisionCount > 0 || warningIds.has(hazard.id);
+    const isFracture = frostFractures.includes(hazard);
     const warningPulse = (Math.sin(animationTime * 7) + 1) / 2;
     const warningColor = collisionCount > 0 ? "#ffc17a" : "#7bf0ff";
-    const vertices = obstacle.vertices.map(([offsetX, offsetY]) => [
-      obstacle.x + offsetX,
-      obstacle.y + offsetY,
+    const vertices = hazard.vertices.map(([offsetX, offsetY]) => [
+      hazard.x + offsetX,
+      hazard.y + offsetY,
     ]);
 
     context.save();
     if (warningActive) {
       const halo = context.createRadialGradient(
-        obstacle.x,
-        obstacle.y,
-        obstacle.radius * 0.4,
-        obstacle.x,
-        obstacle.y,
-        obstacle.warningRadius + 10
+        hazard.x,
+        hazard.y,
+        hazard.radius * 0.4,
+        hazard.x,
+        hazard.y,
+        hazard.warningRadius + 10
       );
-      halo.addColorStop(0, `rgba(255, 191, 122, ${0.22 + warningPulse * 0.12})`);
-      halo.addColorStop(1, "rgba(255, 191, 122, 0)");
+      const haloColor = collisionCount > 0
+        ? `rgba(255, 191, 122, ${0.22 + warningPulse * 0.12})`
+        : `rgba(123, 240, 255, ${0.22 + warningPulse * 0.12})`;
+      halo.addColorStop(0, haloColor);
+      halo.addColorStop(1, "rgba(123, 240, 255, 0)");
       context.fillStyle = halo;
       context.fillRect(
-        obstacle.x - obstacle.warningRadius - 10,
-        obstacle.y - obstacle.warningRadius - 10,
-        (obstacle.warningRadius + 10) * 2,
-        (obstacle.warningRadius + 10) * 2
+        hazard.x - hazard.warningRadius - 10,
+        hazard.y - hazard.warningRadius - 10,
+        (hazard.warningRadius + 10) * 2,
+        (hazard.warningRadius + 10) * 2
       );
 
       context.beginPath();
       context.arc(
-        obstacle.x,
-        obstacle.y,
-        obstacle.radius + 6 + warningPulse * 3,
+        hazard.x,
+        hazard.y,
+        hazard.radius + 6 + warningPulse * 3,
         0,
         Math.PI * 2
       );
@@ -1020,34 +1071,47 @@ function drawIceObstacles() {
     }
 
     const ice = context.createLinearGradient(
-      obstacle.x - obstacle.radius,
-      obstacle.y - obstacle.radius,
-      obstacle.x + obstacle.radius,
-      obstacle.y + obstacle.radius
+      hazard.x - hazard.radius,
+      hazard.y - hazard.radius,
+      hazard.x + hazard.radius,
+      hazard.y + hazard.radius
     );
-    ice.addColorStop(0, "#e5fcff");
-    ice.addColorStop(0.35, "#81d8e9");
-    ice.addColorStop(1, "#286d84");
+    ice.addColorStop(0, isFracture ? "#f2ffff" : "#e5fcff");
+    ice.addColorStop(0.35, isFracture ? "#9deefa" : "#81d8e9");
+    ice.addColorStop(1, isFracture ? "#367f99" : "#286d84");
     context.shadowColor = warningActive ? warningColor : "#5dd8ed";
     context.shadowBlur = warningActive ? 12 + warningPulse * 8 : 5;
     context.lineWidth = 1.5;
     polygon(vertices, ice, warningActive ? warningColor : "rgba(175, 244, 255, 0.82)");
     context.shadowBlur = 0;
-    line(
-      [
-        [obstacle.x, obstacle.y - obstacle.radius + 2],
-        [obstacle.x - 2, obstacle.y + 2],
-        [obstacle.x + 5, obstacle.y + obstacle.radius - 3],
-      ],
-      "rgba(235, 255, 255, 0.72)",
-      1
-    );
-    if (collisionCount > 0) {
+    if (isFracture) {
+      line(
+        [
+          [hazard.x - 5, hazard.y + 5],
+          [hazard.x - 1, hazard.y],
+          [hazard.x + 2, hazard.y - 2],
+          [hazard.x + 1, hazard.y - 7],
+        ],
+        "rgba(235, 255, 255, 0.9)",
+        1.2
+      );
+    } else {
+      line(
+        [
+          [hazard.x, hazard.y - hazard.radius + 2],
+          [hazard.x - 2, hazard.y + 2],
+          [hazard.x + 5, hazard.y + hazard.radius - 3],
+        ],
+        "rgba(235, 255, 255, 0.72)",
+        1
+      );
+    }
+    if (collisionCount > 0 || (isFracture && warningActive)) {
       context.font = "700 10px Segoe UI, Arial, sans-serif";
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.fillStyle = "#fff1d4";
-      context.fillText("!", obstacle.x + obstacle.radius - 1, obstacle.y - obstacle.radius);
+      context.fillText("!", hazard.x + hazard.radius - 1, hazard.y - hazard.radius);
     }
     context.restore();
   }
@@ -1253,7 +1317,7 @@ function findNearestObstacleCollision(start, end) {
   }
 
   let nearestCollision = null;
-  for (const obstacle of ICE_OBSTACLES) {
+  for (const obstacle of ICE_HAZARDS) {
     const offsetX = start.x - obstacle.x;
     const offsetY = start.y - obstacle.y;
     const constant = offsetX * offsetX + offsetY * offsetY - obstacle.radius ** 2;
@@ -1287,7 +1351,7 @@ function findNearestObstacleCollision(start, end) {
 }
 
 function collectObstacleWarnings(start, end, warnings) {
-  for (const obstacle of ICE_OBSTACLES) {
+  for (const obstacle of ICE_HAZARDS) {
     if (distanceToSegment(obstacle, start, end) <= obstacle.warningRadius) {
       warnings.add(obstacle.id);
     }
@@ -1736,7 +1800,7 @@ function render() {
     drawParabolicReflector(context, reflector);
   }
   drawLightRays(currentLightPath);
-  drawIceObstacles();
+  drawIceHazards();
   drawShutter();
   drawFrostValves();
   for (const reflector of reflectors) {
@@ -2249,6 +2313,15 @@ window.CryoCatoptricGame = Object.freeze({
     warningRadius: obstacle.warningRadius,
     blockingRays: currentLightPath.obstacleHits.filter((hit) => hit.id === obstacle.id).length,
     warning: currentLightPath.obstacleWarnings.includes(obstacle.id),
+  })),
+  getFrostFractureStates: () => frostFractures.map((fracture) => ({
+    id: fracture.id,
+    x: fracture.x,
+    y: fracture.y,
+    radius: fracture.radius,
+    warningRadius: fracture.warningRadius,
+    blockingRays: currentLightPath.obstacleHits.filter((hit) => hit.id === fracture.id).length,
+    warning: currentLightPath.obstacleWarnings.includes(fracture.id),
   })),
   getReflectorAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.angle,
   getReflectorTargetAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.targetAngle,
