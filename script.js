@@ -155,6 +155,39 @@ const frostFractures = FROST_FRACTURE_LAYOUT.map((layout) => ({
   baseY: layout.y,
 }));
 const ICE_HAZARDS = Object.freeze([...ICE_OBSTACLES, ...frostFractures]);
+const COLOUR_BARRIER_LAYOUT = Object.freeze([
+  Object.freeze({
+    id: "barrier-red",
+    label: "RED BARRIER",
+    color: "#ff5b73",
+    pattern: "pulse",
+    centerX: 340,
+    y: 354,
+    width: 52,
+    active: true,
+  }),
+  Object.freeze({
+    id: "barrier-amber",
+    label: "AMBER BARRIER",
+    color: "#ffc15b",
+    pattern: "chevron",
+    centerX: 400,
+    y: 354,
+    width: 52,
+    active: true,
+  }),
+  Object.freeze({
+    id: "barrier-cyan",
+    label: "CYAN BARRIER",
+    color: "#5cecff",
+    pattern: "grid",
+    centerX: 460,
+    y: 354,
+    width: 52,
+    active: false,
+  }),
+]);
+const colourBarriers = COLOUR_BARRIER_LAYOUT.map((layout) => ({ ...layout }));
 
 function polygon(points, fill, stroke) {
   context.beginPath();
@@ -1118,6 +1151,84 @@ function drawIceHazards() {
   }
 }
 
+function drawColourBarriers() {
+  for (const barrier of colourBarriers) {
+    const { centerX, y, width, color, active } = barrier;
+    const left = centerX - width / 2;
+    const fieldTop = y - 7;
+    const pulse = (Math.sin(animationTime * 4 + centerX) + 1) / 2;
+
+    context.save();
+    context.lineWidth = 2;
+    context.strokeStyle = active ? color : "rgba(151, 190, 201, 0.48)";
+    context.fillStyle = "rgba(4, 17, 26, 0.88)";
+    context.fillRect(left - 4, fieldTop - 4, width + 8, 24);
+    context.strokeRect(left - 4, fieldTop - 4, width + 8, 24);
+
+    context.fillStyle = active ? color : "rgba(108, 139, 151, 0.14)";
+    context.globalAlpha = active ? 0.25 + pulse * 0.18 : 0.4;
+    if (active) {
+      context.shadowColor = color;
+      context.shadowBlur = 8 + pulse * 8;
+    }
+    context.fillRect(left, fieldTop, width, 14);
+    context.shadowBlur = 0;
+    context.globalAlpha = 1;
+    context.strokeStyle = active ? color : "rgba(151, 190, 201, 0.42)";
+    context.lineWidth = 1;
+    context.setLineDash(active ? [] : [3, 3]);
+    context.strokeRect(left, fieldTop, width, 14);
+    context.setLineDash([]);
+
+    if (barrier.pattern === "pulse") {
+      for (let stripe = 0; stripe < 4; stripe += 1) {
+        const stripeX = left + 6 + stripe * 12;
+        context.fillStyle = `rgba(255, 255, 255, ${active ? 0.22 + pulse * 0.32 : 0.2})`;
+        context.fillRect(stripeX, fieldTop + 2, 3, 10);
+      }
+    } else if (barrier.pattern === "chevron") {
+      context.beginPath();
+      for (let stripe = 0; stripe < 4; stripe += 1) {
+        const stripeX = left + 5 + stripe * 13;
+        context.moveTo(stripeX, fieldTop + 3);
+        context.lineTo(stripeX + 5, fieldTop + 7);
+        context.lineTo(stripeX, fieldTop + 11);
+      }
+      context.strokeStyle = `rgba(255, 255, 255, ${active ? 0.72 : 0.24})`;
+      context.lineWidth = 1.5;
+      context.stroke();
+    } else if (barrier.pattern === "grid") {
+      for (let column = 0; column < 5; column += 1) {
+        for (let row = 0; row < 2; row += 1) {
+          context.fillStyle = `rgba(255, 255, 255, ${active ? 0.72 : 0.24})`;
+          context.fillRect(left + 5 + column * 10, fieldTop + 3 + row * 5, 2, 2);
+        }
+      }
+    }
+
+    if (!active) {
+      context.beginPath();
+      context.moveTo(left + 7, fieldTop + 3);
+      context.lineTo(left + width - 7, fieldTop + 11);
+      context.moveTo(left + width - 7, fieldTop + 3);
+      context.lineTo(left + 7, fieldTop + 11);
+      context.strokeStyle = "rgba(151, 190, 201, 0.54)";
+      context.stroke();
+    }
+
+    context.fillStyle = active ? color : "#8faab3";
+    context.font = "700 7px Segoe UI, Arial, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "top";
+    context.fillText(
+      `${barrier.label}  ${active ? "ACTIVE" : "INACTIVE"}`,
+      centerX,
+      y + 15
+    );
+    context.restore();
+  }
+}
+
 function reflectDirection(direction, normal) {
   const normalDot = direction.x * normal.x + direction.y * normal.y;
   return {
@@ -1819,6 +1930,7 @@ function render() {
     drawParabolicReflector(context, reflector);
   }
   drawLightRays(currentLightPath);
+  drawColourBarriers();
   drawIceHazards();
   drawShutter();
   drawFrostValves();
@@ -2391,6 +2503,12 @@ window.CryoCatoptricGame = Object.freeze({
     warningRadius: fracture.warningRadius,
     blockingRays: currentLightPath.obstacleHits.filter((hit) => hit.id === fracture.id).length,
     warning: currentLightPath.obstacleWarnings.includes(fracture.id),
+  })),
+  getColourBarrierStates: () => colourBarriers.map((barrier) => ({
+    id: barrier.id,
+    label: barrier.label,
+    color: barrier.color,
+    active: barrier.active,
   })),
   getCollisionState: () => ({
     ...currentLightPath.collisionState,
