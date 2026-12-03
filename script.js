@@ -660,6 +660,9 @@ const FROST_VALVE_ROTATION_SPEED = Math.PI * 0.6;
 const RECEIVER_CHARGE_DURATION = 0.6;
 const RECEIVER_CHARGE_DECAY = 0.25;
 const RECEIVER_INCIDENCE_LIMIT = -Math.cos(Math.PI / 4);
+const ENERGY_CAPACITY = 100;
+const ENERGY_DRAIN_RATE = 1;
+const LOW_ENERGY_THRESHOLD = 25;
 
 const ALLOWED_TRANSITIONS = Object.freeze({
   [GAME_STATES.MENU]: [GAME_STATES.PLAYING],
@@ -691,6 +694,9 @@ let animationFrameId = null;
 let previousFrameTime = null;
 let animationTime = 0;
 let lastCollisionAnnouncement = null;
+let energy = ENERGY_CAPACITY;
+let totalEnergyConsumed = 0;
+let lastEnergyWarning = "normal";
 let apertureWidth = APERTURE_GEOMETRY.defaultWidth;
 let apertureAngle = 0;
 let targetApertureAngle = 0;
@@ -754,6 +760,8 @@ function update(deltaTime) {
     return;
   }
 
+  updateEnergy(deltaTime);
+
   const rotationStep = 1 - Math.exp(-REFLECTOR_SMOOTHING * deltaTime);
   for (const reflector of reflectors) {
     const valve = frostValves.find((candidate) => candidate.reflectorId === reflector.id);
@@ -816,6 +824,25 @@ function update(deltaTime) {
     } else if (mote.x > width + 4) {
       mote.x = -4;
     }
+  }
+}
+
+function updateEnergy(deltaTime) {
+  energy = Math.max(0, energy - ENERGY_DRAIN_RATE * deltaTime);
+  totalEnergyConsumed = ENERGY_CAPACITY - energy;
+
+  const warning = energy <= 0
+    ? "depleted"
+    : energy <= LOW_ENERGY_THRESHOLD
+      ? "low"
+      : "normal";
+  if (warning === lastEnergyWarning) {
+    return;
+  }
+
+  lastEnergyWarning = warning;
+  if (warning !== "normal") {
+    setCanvasStatus(STATE_MESSAGES[gameState]);
   }
 }
 
@@ -1933,7 +1960,7 @@ function updateReceiverStates(path, deltaTime) {
     const objectiveMessage = activeCount === receivers.length
       ? "All solar receivers are active. Objective complete."
       : `${activeCount} of ${receivers.length} solar receivers active.`;
-    canvasStatus.textContent = `${newlyActivated.map((receiver) => receiver.label).join(" and ")} activated. ${objectiveMessage} ${STATE_MESSAGES[gameState]}`;
+    setCanvasStatus(`${newlyActivated.map((receiver) => receiver.label).join(" and ")} activated. ${objectiveMessage} ${STATE_MESSAGES[gameState]}`);
   }
 }
 
@@ -2047,7 +2074,46 @@ function render() {
   drawCollisionStatus();
   drawColourBarrierCycleStatus();
   drawColourBarrierStateList();
+  drawEnergyMeter();
   updateCollisionAnnouncement();
+}
+
+function drawEnergyMeter() {
+  const x = 560;
+  const y = 54;
+  const panelWidth = 222;
+  const panelHeight = 38;
+  const percent = Math.round(energy / ENERGY_CAPACITY * 100);
+  const depleted = energy <= 0;
+  const low = energy <= LOW_ENERGY_THRESHOLD;
+  const warningColor = depleted ? "#ff5b73" : "#ffc15b";
+  const meterColor = low ? warningColor : "#5cecff";
+
+  context.fillStyle = "rgba(4, 17, 26, 0.88)";
+  context.fillRect(x, y, panelWidth, panelHeight);
+  context.strokeStyle = low ? meterColor : "rgba(101, 225, 243, 0.52)";
+  context.lineWidth = 1;
+  context.strokeRect(x, y, panelWidth, panelHeight);
+
+  context.font = "700 9px Segoe UI, Arial, sans-serif";
+  context.fillStyle = low ? warningColor : "#b5f5ff";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  const label = depleted
+    ? `ENERGY DEPLETED  ${percent}%`
+    : low
+      ? `LOW ENERGY  ${percent}%  USE ${ENERGY_DRAIN_RATE}/s`
+      : `ENERGY  ${percent}%  USE ${ENERGY_DRAIN_RATE}/s`;
+  context.fillText(label, x + 10, y + 11);
+
+  const meterX = x + 10;
+  const meterY = y + 24;
+  const meterWidth = panelWidth - 20;
+  const meterHeight = 6;
+  context.fillStyle = "rgba(90, 139, 151, 0.38)";
+  context.fillRect(meterX, meterY, meterWidth, meterHeight);
+  context.fillStyle = meterColor;
+  context.fillRect(meterX, meterY, meterWidth * energy / ENERGY_CAPACITY, meterHeight);
 }
 
 function drawReflectorAngle() {
@@ -2198,6 +2264,21 @@ function drawColourBarrierStateList() {
   }
 }
 
+function getEnergyWarningMessage() {
+  if (energy <= 0) {
+    return "Energy depleted. Energy remains at zero.";
+  }
+  if (energy <= LOW_ENERGY_THRESHOLD) {
+    return `Low energy warning. ${Math.ceil(energy)}% remaining.`;
+  }
+  return "";
+}
+
+function setCanvasStatus(message) {
+  const warning = getEnergyWarningMessage();
+  canvasStatus.textContent = warning ? `${message} ${warning}` : message;
+}
+
 function updateCollisionAnnouncement() {
   if (gameState !== GAME_STATES.PLAYING) {
     return;
@@ -2228,11 +2309,11 @@ function updateCollisionAnnouncement() {
         ? "Frost fracture"
         : "Ice hazard";
     const rayLabel = blockedRays === 1 ? "light ray" : "light rays";
-    canvasStatus.textContent = `Active barrier phase ${phaseName}. ${source} blocked ${blockedRays} ${rayLabel}. ${STATE_MESSAGES[gameState]}`;
+    setCanvasStatus(`Active barrier phase ${phaseName}. ${source} blocked ${blockedRays} ${rayLabel}. ${STATE_MESSAGES[gameState]}`);
   } else if (status === "warning") {
-    canvasStatus.textContent = `Active barrier phase ${phaseName}. A hazard is near the light path. ${STATE_MESSAGES[gameState]}`;
+    setCanvasStatus(`Active barrier phase ${phaseName}. A hazard is near the light path. ${STATE_MESSAGES[gameState]}`);
   } else {
-    canvasStatus.textContent = `Active barrier phase ${phaseName}. Light path clear. ${STATE_MESSAGES[gameState]}`;
+    setCanvasStatus(`Active barrier phase ${phaseName}. Light path clear. ${STATE_MESSAGES[gameState]}`);
   }
 }
 
@@ -2368,7 +2449,7 @@ function setGameState(nextState) {
 
   gameState = nextState;
   canvas.dataset.state = gameState;
-  canvasStatus.textContent = STATE_MESSAGES[gameState];
+  setCanvasStatus(STATE_MESSAGES[gameState]);
   render();
   if (gameState === GAME_STATES.PLAYING) {
     startGameLoop();
@@ -2388,6 +2469,9 @@ function startGame() {
     barrier.active = barrier.targetActive;
   });
   currentLevel = 1;
+  energy = ENERGY_CAPACITY;
+  totalEnergyConsumed = 0;
+  lastEnergyWarning = "normal";
   apertureWidth = APERTURE_GEOMETRY.defaultWidth;
   apertureAngle = 0;
   targetApertureAngle = 0;
@@ -2460,7 +2544,7 @@ function adjustAperture(direction) {
   apertureWidth = nextWidth;
   currentLightPath = calculateLightPath();
   const percentOpen = Math.round(apertureWidth / maxWidth * 100);
-  canvasStatus.textContent = `Aperture ${percentOpen}% open; ${currentLightPath.aperturePassedPaths} of ${LIGHT_RAY_OFFSETS.length} light rays pass. ${STATE_MESSAGES[gameState]}`;
+  setCanvasStatus(`Aperture ${percentOpen}% open; ${currentLightPath.aperturePassedPaths} of ${LIGHT_RAY_OFFSETS.length} light rays pass. ${STATE_MESSAGES[gameState]}`);
   render();
 }
 
@@ -2468,7 +2552,7 @@ function updateShutterStatusMessage() {
   const percentOpen = Math.round(
     targetShutterOpening / SHUTTER_GEOMETRY.maxOpening * 100
   );
-  canvasStatus.textContent = `Shutter opening target ${percentOpen}%. ${STATE_MESSAGES[gameState]}`;
+  setCanvasStatus(`Shutter opening target ${percentOpen}%. ${STATE_MESSAGES[gameState]}`);
   render();
 }
 
@@ -2499,7 +2583,7 @@ function selectReflector(index) {
   selectedReflectorIndex = index;
   const reflector = reflectors[index];
   if (gameState === GAME_STATES.PLAYING) {
-    canvasStatus.textContent = `${reflector.label} selected. ${STATE_MESSAGES[gameState]}`;
+    setCanvasStatus(`${reflector.label} selected. ${STATE_MESSAGES[gameState]}`);
   }
   render();
 }
@@ -2636,6 +2720,15 @@ window.CryoCatoptricGame = Object.freeze({
   states: GAME_STATES,
   getState: () => gameState,
   getLevel: () => currentLevel,
+  getEnergyState: () => ({
+    current: energy,
+    capacity: ENERGY_CAPACITY,
+    percent: Math.round(energy / ENERGY_CAPACITY * 100),
+    consumed: totalEnergyConsumed,
+    drainRate: ENERGY_DRAIN_RATE,
+    low: energy > 0 && energy <= LOW_ENERGY_THRESHOLD,
+    depleted: energy <= 0,
+  }),
   getReflectors: () => reflectors.map(({ id, angle, targetAngle, minAngle, maxAngle }) => ({
     id,
     angle,
@@ -2736,5 +2829,5 @@ window.CryoCatoptricGame = Object.freeze({
 });
 
 canvas.dataset.state = gameState;
-canvasStatus.textContent = STATE_MESSAGES[gameState];
+setCanvasStatus(STATE_MESSAGES[gameState]);
 render();
