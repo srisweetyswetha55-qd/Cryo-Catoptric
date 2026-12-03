@@ -8,6 +8,12 @@ const tutorialInstruction = document.getElementById("tutorial-instruction");
 const tutorialBackButton = document.getElementById("tutorial-back");
 const tutorialSkipButton = document.getElementById("tutorial-skip");
 const tutorialNextButton = document.getElementById("tutorial-next");
+const levelOneObjectivePanel = document.getElementById("level-one-objectives");
+const levelOneProgress = document.getElementById("level-one-progress");
+const levelOneCurrentObjective = document.getElementById("level-one-current-objective");
+const levelOneReflectorObjective = document.getElementById("level-one-reflector-objective");
+const levelOneReceiverObjective = document.getElementById("level-one-receiver-objective");
+const levelOneCompletion = document.getElementById("level-one-completion");
 const LEVEL_ONE_TUTORIAL_STEPS = Object.freeze([
   Object.freeze({
     title: "Move and select",
@@ -788,6 +794,8 @@ function goBackTutorial() {
 const canvasStatus = document.getElementById("game-status");
 let gameState = GAME_STATES.MENU;
 let currentLevel = 1;
+let levelOneReflectorsAligned = false;
+let levelOneReceiverActivated = false;
 let animationFrameId = null;
 let previousFrameTime = null;
 let animationTime = 0;
@@ -869,6 +877,66 @@ function getActiveColourBarriers() {
   return currentLevel === 1 ? EMPTY_LAYOUT : colourBarriers;
 }
 
+function renderLevelOneObjectives() {
+  const active = currentLevel === 1
+    && ![GAME_STATES.MENU, GAME_STATES.VICTORY, GAME_STATES.GAME_OVER].includes(gameState);
+  levelOneObjectivePanel.hidden = !active;
+  if (!active) {
+    return;
+  }
+
+  const progress = Number(levelOneReflectorsAligned) + Number(levelOneReceiverActivated);
+  const complete = levelOneReflectorsAligned && levelOneReceiverActivated;
+  levelOneProgress.textContent = `${progress} of 2 complete`;
+  levelOneCurrentObjective.textContent = complete
+    ? "Level 1 objectives complete."
+    : levelOneReflectorsAligned
+      ? "Route the reflected beam to Solar 01."
+      : "Align the sunlight across both reflectors.";
+  levelOneReflectorObjective.classList.toggle("is-complete", levelOneReflectorsAligned);
+  levelOneReflectorObjective.classList.toggle("is-current", !levelOneReflectorsAligned);
+  levelOneReceiverObjective.classList.toggle("is-complete", levelOneReceiverActivated);
+  levelOneReceiverObjective.classList.toggle(
+    "is-current",
+    levelOneReflectorsAligned && !levelOneReceiverActivated
+  );
+  levelOneCompletion.hidden = !complete;
+}
+
+function resetLevelOneObjectives() {
+  levelOneReflectorsAligned = false;
+  levelOneReceiverActivated = false;
+  renderLevelOneObjectives();
+}
+
+function updateLevelOneObjectives(path) {
+  if (currentLevel !== 1) {
+    return;
+  }
+
+  let changed = false;
+  const reflectorsAligned = path.paths.some((rayPath) => {
+    const hitReflectors = new Set(rayPath.reflectorHits.map((hit) => hit.id));
+    return REFLECTOR_LAYOUT.every((reflector) => hitReflectors.has(reflector.id));
+  });
+  if (reflectorsAligned && !levelOneReflectorsAligned) {
+    levelOneReflectorsAligned = true;
+    changed = true;
+  }
+
+  if (LEVEL_ONE_RECEIVERS[0].active && !levelOneReceiverActivated) {
+    levelOneReceiverActivated = true;
+    changed = true;
+  }
+  if (changed) {
+    renderLevelOneObjectives();
+  }
+  if (levelOneReflectorsAligned && levelOneReceiverActivated
+    && gameState === GAME_STATES.PLAYING) {
+    completeLevel();
+  }
+}
+
 const iceMotes = Array.from({ length: 22 }, (_, index) => ({
   x: (index * 137 + 59) % width,
   y: (index * 89 + 31) % height,
@@ -934,6 +1002,10 @@ function update(deltaTime) {
   updateColourBarrierCycle(deltaTime);
   currentLightPath = calculateLightPath();
   updateReceiverStates(currentLightPath, deltaTime);
+  updateLevelOneObjectives(currentLightPath);
+  if (gameState !== GAME_STATES.PLAYING) {
+    return;
+  }
 
   for (const mote of iceMotes) {
     mote.y += mote.speed * deltaTime;
@@ -2799,6 +2871,7 @@ function setGameState(nextState) {
   gameState = nextState;
   canvas.dataset.state = gameState;
   setCanvasStatus(getStateMessage());
+  renderLevelOneObjectives();
   render();
   if (gameState === GAME_STATES.PLAYING) {
     startGameLoop();
@@ -2810,6 +2883,7 @@ function startGame() {
     throw new Error(`Cannot start a new game from "${gameState}".`);
   }
   currentLevel = 1;
+  resetLevelOneObjectives();
   lastCollisionAnnouncement = null;
   activeBarrierPhaseIndex = 0;
   barrierPhaseElapsed = 0;
