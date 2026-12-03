@@ -618,6 +618,9 @@ function calculateLightPath() {
     sourceY: SUNLIGHT_SOURCE.y + 10,
     hitX,
     hitY,
+    incomingDirection: { x: directionX, y: directionY },
+    surfaceNormal: { x: normalX, y: normalY },
+    reflectedDirection: { x: reflectedX, y: reflectedY },
     targetX: hitX + reflectedX * rayLength,
     targetY: hitY + reflectedY * rayLength,
   };
@@ -937,10 +940,11 @@ function handlePointerMove(event) {
   const bounds = canvas.getBoundingClientRect();
   const pointerX = (event.clientX - bounds.left) * width / bounds.width;
   const pointerY = (event.clientY - bounds.top) * height / bounds.height;
-  const angle = Math.atan2(
-    pointerX - REFLECTOR_GEOMETRY.centerX,
-    REFLECTOR_GEOMETRY.vertexY - pointerY
-  );
+  const horizontalOffset = pointerX - REFLECTOR_GEOMETRY.centerX;
+  const verticalOffset = REFLECTOR_GEOMETRY.vertexY - pointerY;
+  const angle = Math.hypot(horizontalOffset, verticalOffset) < 1
+    ? 0
+    : Math.atan2(horizontalOffset, verticalOffset);
   targetReflectorAngle = Math.max(MIN_REFLECTOR_ANGLE, Math.min(MAX_REFLECTOR_ANGLE, angle));
 }
 
@@ -953,6 +957,7 @@ window.CryoCatoptricGame = Object.freeze({
   getLevel: () => currentLevel,
   getReflectorAngle: () => reflectorAngle,
   getReflectorTargetAngle: () => targetReflectorAngle,
+  getLightPath: calculateLightPath,
   start: startGame,
   pause: pauseGame,
   resume: resumeGame,
