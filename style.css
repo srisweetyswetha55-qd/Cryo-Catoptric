@@ -136,8 +136,10 @@ h1 {
   background: rgba(5, 17, 26, 0.88);
   box-shadow:
     0 0 0 1px rgba(30, 147, 174, 0.2),
-    0 0 28px rgba(20, 193, 224, 0.16),
+    0 0 34px rgba(20, 193, 224, 0.2),
+    0 18px 56px rgba(0, 0, 0, 0.3),
     inset 0 0 24px rgba(29, 151, 178, 0.08);
+  transition: box-shadow 220ms ease;
 }
 
 .game-frame::before,
@@ -218,11 +220,14 @@ h1 {
   position: relative;
   width: min(100%, 440px);
   padding: clamp(14px, 3vw, 26px);
-  border: 1px solid rgba(115, 228, 246, 0.32);
-  background: rgba(3, 15, 25, 0.76);
+  border: 1px solid rgba(115, 228, 246, 0.42);
+  border-radius: 8px;
+  background:
+    linear-gradient(145deg, rgba(10, 37, 51, 0.92), rgba(3, 15, 25, 0.88));
   box-shadow:
-    0 18px 55px rgba(0, 0, 0, 0.3),
-    inset 0 0 28px rgba(53, 169, 197, 0.08);
+    0 18px 55px rgba(0, 0, 0, 0.36),
+    0 0 32px rgba(31, 187, 217, 0.12),
+    inset 0 0 28px rgba(53, 169, 197, 0.1);
   backdrop-filter: blur(8px);
   text-align: center;
 }
@@ -327,6 +332,7 @@ h1 {
     0 0 24px rgba(20, 193, 224, 0.08),
     inset 0 0 22px rgba(29, 151, 178, 0.06);
   color: #c7e8ef;
+  backdrop-filter: blur(8px);
 }
 
 .game-hud[hidden] {
@@ -374,10 +380,28 @@ h1 {
 }
 
 .hud-card {
+  position: relative;
   min-width: 0;
+  overflow: hidden;
   padding: 10px 12px;
   border: 1px solid rgba(75, 182, 203, 0.25);
-  background: rgba(7, 25, 36, 0.72);
+  background:
+    linear-gradient(145deg, rgba(14, 43, 57, 0.72), rgba(5, 20, 30, 0.86));
+  transition: border-color 180ms ease;
+}
+
+.hud-card:hover {
+  border-color: rgba(75, 182, 203, 0.42);
+}
+
+.hud-card::before {
+  position: absolute;
+  top: 0;
+  left: 12px;
+  width: 42px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(123, 236, 250, 0.75), transparent);
+  content: "";
 }
 
 .hud-label {
@@ -950,7 +974,12 @@ h1 {
   font-size: 0.88rem;
   font-weight: 650;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
 }
 
 .tutorial-button:focus-visible {
@@ -972,6 +1001,8 @@ h1 {
 .tutorial-button-secondary:hover:not(:disabled) {
   border-color: rgba(104, 232, 249, 0.75);
   background: rgba(22, 65, 81, 0.95);
+  box-shadow: 0 0 16px rgba(45, 196, 223, 0.12);
+  transform: translateY(-1px);
 }
 
 .tutorial-button-secondary:disabled {
@@ -980,12 +1011,36 @@ h1 {
 }
 
 .tutorial-button-primary {
-  background: #54dff4;
+  background: linear-gradient(135deg, #9cf4ff, #54dff4 58%, #31bfdc);
   color: #06202b;
+  box-shadow: 0 0 16px rgba(84, 223, 244, 0.16);
 }
 
 .tutorial-button-primary:hover {
-  background: #a4f3fc;
+  background: linear-gradient(135deg, #c2faff, #8bedf8 58%, #54dff4);
+  box-shadow: 0 0 22px rgba(84, 223, 244, 0.32);
+  transform: translateY(-1px);
+}
+
+.tutorial-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.main-menu:not([hidden]) .main-menu-content,
+.level-menu:not([hidden]),
+.game-hud:not([hidden]) {
+  animation: panel-arrive 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes panel-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (max-width: 480px) {
@@ -1074,5 +1129,17 @@ h1 {
 
   .main-menu::before {
     animation: none;
+  }
+
+  .main-menu:not([hidden]) .main-menu-content,
+  .level-menu:not([hidden]),
+  .game-hud:not([hidden]) {
+    animation: none;
+  }
+
+  .game-frame,
+  .tutorial-button,
+  .hud-card {
+    transition: none;
   }
 }

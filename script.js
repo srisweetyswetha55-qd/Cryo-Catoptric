@@ -588,6 +588,24 @@ function drawCrystal(x, baseY, size, direction) {
   );
 }
 
+function drawReflectorShadow(targetContext, reflector) {
+  const shadow = targetContext.createRadialGradient(
+    reflector.centerX,
+    reflector.vertexY + 87,
+    4,
+    reflector.centerX,
+    reflector.vertexY + 87,
+    82
+  );
+  shadow.addColorStop(0, "rgba(1, 8, 14, 0.42)");
+  shadow.addColorStop(0.52, "rgba(2, 12, 19, 0.2)");
+  shadow.addColorStop(1, "rgba(2, 12, 19, 0)");
+  targetContext.fillStyle = shadow;
+  targetContext.beginPath();
+  targetContext.ellipse(reflector.centerX, reflector.vertexY + 87, 82, 16, 0, 0, Math.PI * 2);
+  targetContext.fill();
+}
+
 function drawWallPanel(x, y, panelWidth, panelHeight, flip) {
   const gradient = context.createLinearGradient(x, y, x + panelWidth, y + panelHeight);
   gradient.addColorStop(0, "#102e40");
@@ -845,6 +863,16 @@ function drawParabolicReflector(targetContext, reflector) {
 
 function drawRotationHub(targetContext, reflector) {
   const { centerX, vertexY } = reflector;
+  if (reflectors[selectedReflectorIndex] === reflector) {
+    targetContext.save();
+    targetContext.beginPath();
+    targetContext.arc(centerX, vertexY, 18, 0, Math.PI * 2);
+    targetContext.setLineDash([2, 4]);
+    targetContext.strokeStyle = `rgba(148, 246, 255, ${0.42 + Math.sin(animationTime * 2) * 0.12})`;
+    targetContext.lineWidth = 1.5;
+    targetContext.stroke();
+    targetContext.restore();
+  }
   targetContext.beginPath();
   targetContext.arc(centerX, vertexY, 13, 0, Math.PI * 2);
   targetContext.fillStyle = "#102e40";
@@ -898,6 +926,20 @@ polygon(
 for (let panelX = 184; panelX < 640; panelX += 76) {
   line([[panelX, 83], [panelX + (panelX - 400) * 0.12, 311]], "rgba(107, 197, 219, 0.12)", 1);
 }
+polygon(
+  [[174, 122], [207, 99], [224, 142], [197, 164]],
+  "rgba(126, 223, 240, 0.035)",
+  "rgba(161, 237, 248, 0.11)"
+);
+polygon(
+  [[626, 122], [593, 99], [576, 142], [603, 164]],
+  "rgba(126, 223, 240, 0.035)",
+  "rgba(161, 237, 248, 0.11)"
+);
+line([[188, 143], [201, 158], [196, 176], [215, 191], [210, 211]], "rgba(180, 239, 248, 0.2)", 1);
+line([[201, 158], [219, 151], [228, 137]], "rgba(180, 239, 248, 0.14)", 1);
+line([[612, 143], [599, 158], [604, 176], [585, 191], [590, 211]], "rgba(180, 239, 248, 0.2)", 1);
+line([[599, 158], [581, 151], [572, 137]], "rgba(180, 239, 248, 0.14)", 1);
 line([[160, 111], [640, 111]], "rgba(72, 177, 205, 0.22)", 1);
 drawSunlightMount();
 line([[126, 300], [674, 300]], "rgba(64, 194, 222, 0.32)", 2);
@@ -947,6 +989,21 @@ for (let column = -4; column <= 4; column += 1) {
     1
   );
 }
+
+polygon(
+  [[18, 414], [66, 395], [101, 431], [72, 455]],
+  "rgba(103, 213, 235, 0.035)",
+  "rgba(157, 231, 245, 0.1)"
+);
+polygon(
+  [[782, 414], [734, 395], [699, 431], [728, 455]],
+  "rgba(103, 213, 235, 0.035)",
+  "rgba(157, 231, 245, 0.1)"
+);
+line([[24, 437], [43, 428], [55, 439], [69, 432], [84, 447]], "rgba(183, 238, 247, 0.2)", 1);
+line([[43, 428], [40, 416], [51, 407]], "rgba(183, 238, 247, 0.13)", 1);
+line([[776, 437], [757, 428], [745, 439], [731, 432], [716, 447]], "rgba(183, 238, 247, 0.2)", 1);
+line([[757, 428], [760, 416], [749, 407]], "rgba(183, 238, 247, 0.13)", 1);
 
 polygon([[95, 324], [160, 324], [0, height], [0, height]], "rgba(64, 201, 230, 0.12)");
 polygon([[640, 324], [705, 324], [width, height], [width, height]], "rgba(64, 201, 230, 0.12)");
@@ -1094,8 +1151,10 @@ drawLevelTwoEnvironment(levelTwoEnvironmentLayer.getContext("2d"));
 const reflectorStandLayer = document.createElement("canvas");
 reflectorStandLayer.width = width;
 reflectorStandLayer.height = height;
+const reflectorStandContext = reflectorStandLayer.getContext("2d");
 for (const reflector of REFLECTOR_LAYOUT) {
-  drawReflectorStand(reflectorStandLayer.getContext("2d"), reflector);
+  drawReflectorShadow(reflectorStandContext, reflector);
+  drawReflectorStand(reflectorStandContext, reflector);
 }
 
 const GAME_STATES = Object.freeze({
@@ -2945,9 +3004,9 @@ function drawRayBeam(startX, startY, endX, endY, startWidth, endWidth, intensity
   const tint = reflected ? "78, 223, 255" : "255, 210, 115";
   const glowColor = reflected ? "#43dfff" : "#ffd46f";
   const beam = context.createLinearGradient(startX, startY, endX, endY);
-  beam.addColorStop(0, `rgba(${tint}, ${0.24 * fadedIntensity})`);
-  beam.addColorStop(0.42, `rgba(${tint}, ${0.13 * fadedIntensity})`);
-  beam.addColorStop(0.84, `rgba(${tint}, ${0.06 * fadedIntensity})`);
+  beam.addColorStop(0, `rgba(${tint}, ${0.3 * fadedIntensity})`);
+  beam.addColorStop(0.42, `rgba(${tint}, ${0.16 * fadedIntensity})`);
+  beam.addColorStop(0.84, `rgba(${tint}, ${0.075 * fadedIntensity})`);
   beam.addColorStop(1, `rgba(${tint}, ${0.025 * fadedIntensity})`);
 
   context.save();
@@ -2966,10 +3025,10 @@ function drawRayBeam(startX, startY, endX, endY, startWidth, endWidth, intensity
   context.moveTo(startX, startY);
   context.lineTo(endX, endY);
   context.strokeStyle = glowColor;
-  context.globalAlpha = 0.18 * fadedIntensity;
+  context.globalAlpha = 0.22 * fadedIntensity;
   context.lineWidth = Math.max(startWidth, endWidth) + 10;
   context.shadowColor = glowColor;
-  context.shadowBlur = 20;
+  context.shadowBlur = 24;
   context.stroke();
 
   const core = context.createLinearGradient(startX, startY, endX, endY);
@@ -3323,9 +3382,9 @@ function render() {
   if (currentLevel > 1) {
     context.drawImage(levelTwoEnvironmentLayer, 0, 0);
   }
+  context.drawImage(reflectorStandLayer, 0, 0);
   drawAperture();
   getActiveLightSources().forEach(drawSunlightSource);
-  context.drawImage(reflectorStandLayer, 0, 0);
   for (const reflector of reflectors) {
     drawParabolicReflector(context, reflector);
   }
