@@ -45,7 +45,34 @@
         </section>
       </section>
       <section class="game-hud" id="game-hud" aria-labelledby="game-hud-title" hidden>
-        <h2 class="visually-hidden" id="game-hud-title">Game HUD</h2>
+        <div class="hud-toolbar">
+          <h2 id="game-hud-title">Vault telemetry</h2>
+          <div class="hud-control-group">
+            <button
+              class="tutorial-button tutorial-button-secondary hud-control-button"
+              id="pause-game"
+              type="button"
+            >
+              Pause
+            </button>
+            <div class="hud-pause-actions" id="hud-pause-actions" hidden>
+              <button
+                class="tutorial-button tutorial-button-primary hud-control-button"
+                id="resume-game"
+                type="button"
+              >
+                Resume
+              </button>
+              <button
+                class="tutorial-button tutorial-button-secondary hud-control-button"
+                id="pause-main-menu"
+                type="button"
+              >
+                Main Menu
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="game-hud-grid">
           <div class="hud-card">
             <span class="hud-label">Current level</span>

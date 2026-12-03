@@ -4,6 +4,10 @@ const { width, height } = canvas;
 const gameHeader = document.querySelector(".game-header");
 const mainMenu = document.getElementById("main-menu");
 const gameHud = document.getElementById("game-hud");
+const pauseGameButton = document.getElementById("pause-game");
+const hudPauseActions = document.getElementById("hud-pause-actions");
+const resumeGameButton = document.getElementById("resume-game");
+const pauseMainMenuButton = document.getElementById("pause-main-menu");
 const hudLevel = document.getElementById("hud-level");
 const hudEnergyCard = document.getElementById("hud-energy-card");
 const hudEnergyBar = document.getElementById("hud-energy-bar");
@@ -894,7 +898,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.MENU]: "Main menu. Press Enter or Space to choose a level.",
   [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Red, amber, and cyan barriers cycle every four seconds; active barriers block light. Ice hazards and moving frost fractures also block beams and glow when a ray is nearby. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
-  [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
+  [GAME_STATES.PAUSED]: "Game paused. Press Escape, Enter, or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
   [GAME_STATES.LEVEL_TRANSITION]: "Level complete. Press Enter or Space to continue, or M for the main menu.",
@@ -1106,6 +1110,9 @@ function renderGameHud() {
   if (!active) {
     return;
   }
+  const paused = gameState === GAME_STATES.PAUSED;
+  pauseGameButton.hidden = paused;
+  hudPauseActions.hidden = !paused;
 
   const levelConfiguration = getCurrentLevelConfiguration();
   const setText = (element, value) => {
@@ -3249,7 +3256,7 @@ function drawStateOverlay() {
     [GAME_STATES.PAUSED]: {
       title: "SYSTEM PAUSED",
       subtitle: `LEVEL ${String(currentLevel).padStart(2, "0")}  //  ${getCurrentLevelConfiguration().name.toUpperCase()}`,
-      controls: "ENTER / SPACE  RESUME     •     M  MAIN MENU",
+      controls: "ESC / ENTER / SPACE  RESUME     •     M  MAIN MENU",
     },
     [GAME_STATES.VICTORY]: {
       title: "VAULT SECURED",
@@ -3355,10 +3362,12 @@ function startGame(level = 1) {
 
 function pauseGame() {
   setGameState(GAME_STATES.PAUSED);
+  resumeGameButton.focus();
 }
 
 function resumeGame() {
   setGameState(GAME_STATES.PLAYING);
+  canvas.focus();
 }
 
 function completeLevel() {
@@ -3550,7 +3559,7 @@ function handleKeyDown(event) {
   } else if (gameState === GAME_STATES.PLAYING && key === "escape") {
     pauseGame();
   } else if (gameState === GAME_STATES.PAUSED) {
-    if (key === "enter" || key === " ") {
+    if (key === "enter" || key === " " || key === "escape") {
       resumeGame();
     } else if (key === "m") {
       returnToMenu();
@@ -3640,6 +3649,9 @@ function handleApertureWheel(event) {
 
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
+pauseGameButton.addEventListener("click", pauseGame);
+resumeGameButton.addEventListener("click", resumeGame);
+pauseMainMenuButton.addEventListener("click", returnToMenu);
 playButton.addEventListener("click", showLevelSelection);
 instructionsButton.addEventListener("click", () => instructionsDialog.showModal());
 creditsButton.addEventListener("click", () => creditsDialog.showModal());
