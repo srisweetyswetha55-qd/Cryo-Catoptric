@@ -693,6 +693,115 @@ const environmentContext = environmentLayer.getContext("2d");
 drawEnvironment();
 environmentContext.drawImage(canvas, 0, 0);
 
+function drawLevelTwoEnvironment(targetContext) {
+  const drawTrace = (points, color, lineWidth) => {
+    targetContext.beginPath();
+    targetContext.moveTo(points[0][0], points[0][1]);
+    for (let point = 1; point < points.length; point += 1) {
+      targetContext.lineTo(points[point][0], points[point][1]);
+    }
+    targetContext.strokeStyle = color;
+    targetContext.lineWidth = lineWidth;
+    targetContext.stroke();
+  };
+
+  targetContext.save();
+  const edgeShade = targetContext.createRadialGradient(400, 250, 150, 400, 250, 520);
+  edgeShade.addColorStop(0, "rgba(8, 24, 39, 0)");
+  edgeShade.addColorStop(1, "rgba(4, 14, 26, 0.42)");
+  targetContext.fillStyle = edgeShade;
+  targetContext.fillRect(0, 0, width, height);
+
+  const bulkhead = targetContext.createLinearGradient(0, 68, 0, 324);
+  bulkhead.addColorStop(0, "rgba(39, 83, 101, 0.24)");
+  bulkhead.addColorStop(0.52, "rgba(15, 47, 64, 0.12)");
+  bulkhead.addColorStop(1, "rgba(5, 23, 36, 0.02)");
+  targetContext.fillStyle = bulkhead;
+  targetContext.beginPath();
+  targetContext.moveTo(160, 76);
+  targetContext.lineTo(216, 92);
+  targetContext.lineTo(229, 318);
+  targetContext.lineTo(95, 324);
+  targetContext.closePath();
+  targetContext.fill();
+  targetContext.beginPath();
+  targetContext.moveTo(640, 76);
+  targetContext.lineTo(584, 92);
+  targetContext.lineTo(571, 318);
+  targetContext.lineTo(705, 324);
+  targetContext.closePath();
+  targetContext.fill();
+
+  for (const side of [0, 1]) {
+    const columnX = side === 0 ? 20 : 734;
+    const columnGradient = targetContext.createLinearGradient(
+      columnX,
+      140,
+      columnX + 46,
+      274
+    );
+    columnGradient.addColorStop(0, "rgba(17, 44, 60, 0.88)");
+    columnGradient.addColorStop(0.5, "rgba(47, 117, 137, 0.55)");
+    columnGradient.addColorStop(1, "rgba(8, 28, 41, 0.92)");
+    targetContext.beginPath();
+    targetContext.roundRect(columnX, 140, 46, 134, 12);
+    targetContext.fillStyle = columnGradient;
+    targetContext.fill();
+    targetContext.strokeStyle = "rgba(119, 224, 240, 0.48)";
+    targetContext.lineWidth = 1.5;
+    targetContext.stroke();
+
+    targetContext.beginPath();
+    targetContext.roundRect(columnX + 8, 152, 30, 106, 9);
+    targetContext.fillStyle = "rgba(5, 19, 30, 0.56)";
+    targetContext.fill();
+    targetContext.strokeStyle = "rgba(92, 192, 214, 0.28)";
+    targetContext.lineWidth = 1;
+    targetContext.stroke();
+
+    for (let band = 0; band < 4; band += 1) {
+      const bandY = 162 + band * 27;
+      targetContext.fillStyle = band === 2
+        ? "rgba(103, 235, 248, 0.7)"
+        : "rgba(80, 170, 192, 0.42)";
+      targetContext.shadowColor = "#45d9f2";
+      targetContext.shadowBlur = band === 2 ? 9 : 3;
+      targetContext.fillRect(columnX + 13, bandY, 20, 2);
+    }
+    targetContext.shadowBlur = 0;
+  }
+
+  targetContext.beginPath();
+  targetContext.roundRect(18, 78, 162, 28, 4);
+  targetContext.fillStyle = "rgba(3, 15, 25, 0.78)";
+  targetContext.fill();
+  targetContext.strokeStyle = "rgba(94, 215, 235, 0.48)";
+  targetContext.lineWidth = 1;
+  targetContext.stroke();
+  targetContext.font = "600 8px Segoe UI, Arial, sans-serif";
+  targetContext.textAlign = "left";
+  targetContext.textBaseline = "middle";
+  targetContext.fillStyle = "#9cecf5";
+  targetContext.fillText("SECTOR 02  //  DEEP VAULT", 28, 92);
+
+  for (let rail = 0; rail < 5; rail += 1) {
+    const startX = 210 + rail * 78;
+    drawTrace(
+      [[startX, 438], [400 + (startX - 400) * 1.32, 492]],
+      rail === 2 ? "rgba(112, 228, 242, 0.28)" : "rgba(91, 174, 197, 0.18)",
+      rail === 2 ? 2 : 1
+    );
+  }
+  drawTrace([[122, 329], [182, 365], [182, 424]], "rgba(91, 203, 224, 0.22)", 2);
+  drawTrace([[678, 329], [618, 365], [618, 424]], "rgba(91, 203, 224, 0.22)", 2);
+  targetContext.restore();
+}
+
+const levelTwoEnvironmentLayer = document.createElement("canvas");
+levelTwoEnvironmentLayer.width = width;
+levelTwoEnvironmentLayer.height = height;
+drawLevelTwoEnvironment(levelTwoEnvironmentLayer.getContext("2d"));
+
 const reflectorStandLayer = document.createElement("canvas");
 reflectorStandLayer.width = width;
 reflectorStandLayer.height = height;
@@ -2483,6 +2592,9 @@ function drawReceivers() {
 function render() {
   context.clearRect(0, 0, width, height);
   context.drawImage(environmentLayer, 0, 0);
+  if (currentLevel > 1) {
+    context.drawImage(levelTwoEnvironmentLayer, 0, 0);
+  }
   drawAperture();
   getActiveLightSources().forEach(drawSunlightSource);
   context.drawImage(reflectorStandLayer, 0, 0);
