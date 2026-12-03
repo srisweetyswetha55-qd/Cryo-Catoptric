@@ -1359,9 +1359,7 @@ function renderGameHud() {
   };
   const energyPercent = Math.round(energy / ENERGY_CAPACITY * 100);
   const drainRate = getEnergyDrainRate();
-  const illuminatedPaths = currentLightPath.paths.filter(
-    (path) => path.aperturePassed && path.shutterPassed
-  ).length;
+  const illuminatedPaths = currentLightPath.poweredRayCount;
   const exposure = illuminatedPaths / Math.max(1, currentLightPath.totalRayCount);
   const temperature = Math.round(
     levelConfiguration.temperatureBaselineCelsius
@@ -1694,12 +1692,14 @@ function update(deltaTime) {
   }
 
   const rotationStep = 1 - Math.exp(-REFLECTOR_SMOOTHING * deltaTime);
+  let lightPathChanged = false;
   for (const reflector of reflectors) {
     const valve = frostValves.find((candidate) => candidate.reflectorId === reflector.id);
     const reflectorDirection = Number(reflector.rotationInput.right)
       - Number(reflector.rotationInput.left);
     const valveDirection = Number(valve.rotationInput.right)
       - Number(valve.rotationInput.left);
+    const previousAngle = reflector.angle;
     reflector.targetAngle = Math.max(
       reflector.minAngle,
       Math.min(
@@ -1713,12 +1713,16 @@ function update(deltaTime) {
     if (Math.abs(reflector.targetAngle - reflector.angle) < 0.0001) {
       reflector.angle = reflector.targetAngle;
     }
+    if (reflector.angle !== previousAngle) {
+      lightPathChanged = true;
+    }
     valve.targetAngle = reflector.targetAngle;
     valve.angle = reflector.angle;
   }
 
   const apertureDirection = Number(apertureRotationInput.right)
     - Number(apertureRotationInput.left);
+  const previousApertureAngle = apertureAngle;
   targetApertureAngle = Math.max(
     APERTURE_GEOMETRY.minAngle,
     Math.min(
@@ -1730,17 +1734,26 @@ function update(deltaTime) {
   if (Math.abs(targetApertureAngle - apertureAngle) < 0.0001) {
     apertureAngle = targetApertureAngle;
   }
+  if (apertureAngle !== previousApertureAngle) {
+    lightPathChanged = true;
+  }
 
   const shutterStep = 1 - Math.exp(-SHUTTER_GEOMETRY.smoothing * deltaTime);
+  const previousShutterOpening = shutterOpening;
   shutterOpening += (targetShutterOpening - shutterOpening) * shutterStep;
   if (Math.abs(targetShutterOpening - shutterOpening) < 0.05) {
     shutterOpening = targetShutterOpening;
+  }
+  if (shutterOpening !== previousShutterOpening) {
+    lightPathChanged = true;
   }
 
   animationTime += deltaTime;
   updateFrostFractures();
   updateColourBarrierCycle(deltaTime);
-  currentLightPath = calculateLightPath();
+  if (currentLevel !== 1 || lightPathChanged) {
+    currentLightPath = calculateLightPath();
+  }
   updateReceiverStates(currentLightPath, deltaTime);
   updateLevelOneObjectives(currentLightPath);
   if (gameState !== GAME_STATES.PLAYING) {
@@ -1792,10 +1805,8 @@ function getEnergyDrainRate() {
     return ENERGY_DRAIN_RATE;
   }
 
-  const poweredRayCount = currentLightPath.paths.filter(
-    (path) => path.aperturePassed && path.shutterPassed
-  ).length;
-  return ENERGY_DRAIN_RATE + poweredRayCount * LEVEL_TWO_RAY_ENERGY_DRAIN_RATE;
+  return ENERGY_DRAIN_RATE
+    + currentLightPath.poweredRayCount * LEVEL_TWO_RAY_ENERGY_DRAIN_RATE;
 }
 
 function updateFrostFractures() {
@@ -2852,10 +2863,26 @@ function calculateLightPath() {
     getActiveColourBarriers().some((barrier) => barrier.id === id)
   );
   const warningHazards = obstacleWarnings;
-  const apertureBlockedRays = paths.filter((path) => !path.aperturePassed).length;
-  const shutterBlockedRays = paths.filter((path) =>
-    path.aperturePassed && !path.shutterPassed
-  ).length;
+  let apertureBlockedRays = 0;
+  let shutterBlockedRays = 0;
+  let aperturePassedPaths = 0;
+  let shutterPassedPaths = 0;
+  let poweredRayCount = 0;
+  for (const path of paths) {
+    if (path.aperturePassed) {
+      aperturePassedPaths += 1;
+      if (path.shutterPassed) {
+        poweredRayCount += 1;
+      } else {
+        shutterBlockedRays += 1;
+      }
+    } else {
+      apertureBlockedRays += 1;
+    }
+    if (path.shutterPassed) {
+      shutterPassedPaths += 1;
+    }
+  }
   const gateBlockedRays = apertureBlockedRays + shutterBlockedRays;
   const containsFrostFracture = (hazards) => hazards.some((id) =>
     getActiveFrostFractures().some((fracture) => fracture.id === id)
@@ -2878,8 +2905,9 @@ function calculateLightPath() {
     receiverRays: paths.flatMap((path) => path.receiverRays),
     finalRay: centralPath.finalRay,
     totalRayCount: paths.length,
-    aperturePassedPaths: paths.filter((path) => path.aperturePassed).length,
-    shutterPassedPaths: paths.filter((path) => path.shutterPassed).length,
+    aperturePassedPaths,
+    shutterPassedPaths,
+    poweredRayCount,
     obstacleHits,
     obstacleWarnings,
     collisionState: {
