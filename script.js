@@ -1841,6 +1841,7 @@ function drawRayBeam(startX, startY, endX, endY, startWidth, endWidth, intensity
     return;
   }
 
+  const fadedIntensity = intensity * Math.max(0.42, Math.exp(-length / 950));
   const perpendicularX = -deltaY / length;
   const perpendicularY = deltaX / length;
   const startHalfWidth = startWidth / 2;
@@ -1848,10 +1849,10 @@ function drawRayBeam(startX, startY, endX, endY, startWidth, endWidth, intensity
   const tint = reflected ? "78, 223, 255" : "255, 210, 115";
   const glowColor = reflected ? "#43dfff" : "#ffd46f";
   const beam = context.createLinearGradient(startX, startY, endX, endY);
-  beam.addColorStop(0, `rgba(${tint}, ${0.025 * intensity})`);
-  beam.addColorStop(0.38, `rgba(${tint}, ${0.09 * intensity})`);
-  beam.addColorStop(0.82, `rgba(${tint}, ${0.2 * intensity})`);
-  beam.addColorStop(1, `rgba(${tint}, ${0.34 * intensity})`);
+  beam.addColorStop(0, `rgba(${tint}, ${0.24 * fadedIntensity})`);
+  beam.addColorStop(0.42, `rgba(${tint}, ${0.13 * fadedIntensity})`);
+  beam.addColorStop(0.84, `rgba(${tint}, ${0.06 * fadedIntensity})`);
+  beam.addColorStop(1, `rgba(${tint}, ${0.025 * fadedIntensity})`);
 
   context.save();
   context.globalCompositeOperation = "lighter";
@@ -1869,25 +1870,25 @@ function drawRayBeam(startX, startY, endX, endY, startWidth, endWidth, intensity
   context.moveTo(startX, startY);
   context.lineTo(endX, endY);
   context.strokeStyle = glowColor;
-  context.globalAlpha = 0.22 * intensity;
+  context.globalAlpha = 0.18 * fadedIntensity;
   context.lineWidth = Math.max(startWidth, endWidth) + 10;
   context.shadowColor = glowColor;
-  context.shadowBlur = 22;
+  context.shadowBlur = 20;
   context.stroke();
 
   const core = context.createLinearGradient(startX, startY, endX, endY);
   core.addColorStop(
     0,
     reflected
-      ? `rgba(177, 248, 255, ${0.32 * intensity})`
-      : `rgba(255, 246, 205, ${0.38 * intensity})`
+      ? `rgba(177, 248, 255, ${0.9 * fadedIntensity})`
+      : `rgba(255, 246, 205, ${0.9 * fadedIntensity})`
   );
-  core.addColorStop(0.55, `rgba(255, 255, 255, ${0.86 * intensity})`);
+  core.addColorStop(0.55, `rgba(255, 255, 255, ${0.62 * fadedIntensity})`);
   core.addColorStop(
     1,
     reflected
-      ? `rgba(188, 251, 255, ${0.96 * intensity})`
-      : `rgba(255, 241, 190, ${0.9 * intensity})`
+      ? `rgba(188, 251, 255, ${0.28 * fadedIntensity})`
+      : `rgba(255, 241, 190, ${0.28 * fadedIntensity})`
   );
   context.globalAlpha = 1;
   context.strokeStyle = core;
@@ -1896,11 +1897,70 @@ function drawRayBeam(startX, startY, endX, endY, startWidth, endWidth, intensity
   context.shadowBlur = 8;
   context.stroke();
 
-  context.globalAlpha = 0.58 * intensity;
+  context.globalAlpha = 0.48 * fadedIntensity;
   context.strokeStyle = "#ffffff";
   context.lineWidth = 0.65;
   context.shadowBlur = 4;
   context.stroke();
+  context.restore();
+}
+
+function getRayWidthScale(rayPath) {
+  const apertureRatio = apertureWidth / APERTURE_GEOMETRY.maxWidth;
+  const shutterRatio = shutterOpening / SHUTTER_GEOMETRY.maxOpening;
+  const apertureScale = 0.62 + 0.38 * apertureRatio;
+  let shutterScale = 0.4 + 0.6 * shutterRatio;
+
+  if (!rayPath.shutterPassed) {
+    shutterScale *= 0.78;
+  } else if (rayPath.shutterPoint && shutterOpening > 0) {
+    const edgeDistance = shutterOpening / 2
+      - Math.abs(rayPath.shutterPoint.x - SHUTTER_GEOMETRY.centerX);
+    const edgeScale = 0.78 + 0.22 * Math.max(0, Math.min(1, edgeDistance / 18));
+    shutterScale *= edgeScale;
+  }
+
+  return apertureScale * shutterScale * (rayPath.aperturePassed ? 1 : 0.78);
+}
+
+function drawBeamParticles(segment, intensity, reflected, pathIndex, segmentIndex, widthScale) {
+  const deltaX = segment.end.x - segment.start.x;
+  const deltaY = segment.end.y - segment.start.y;
+  const length = Math.hypot(deltaX, deltaY);
+  if (length < 30) {
+    return;
+  }
+
+  const particleCount = Math.min(6, Math.max(2, Math.floor(length / 85)));
+  const perpendicularX = -deltaY / length;
+  const perpendicularY = deltaX / length;
+  const coreColor = reflected ? "224, 253, 255" : "255, 255, 241";
+  const particleColor = reflected ? "71, 220, 255" : "255, 210, 116";
+  const sizeScale = 0.65 + widthScale * 0.35;
+
+  context.save();
+  context.globalCompositeOperation = "lighter";
+  for (let particleIndex = 0; particleIndex < particleCount; particleIndex += 1) {
+    const progress = (
+      animationTime * 0.24
+      + particleIndex / particleCount
+      + pathIndex * 0.13
+      + segmentIndex * 0.19
+    ) % 1;
+    const flicker = (Math.sin(animationTime * 5 + particleIndex * 2.3 + pathIndex) + 1) / 2;
+    const offset = Math.sin(animationTime * 2.7 + particleIndex + segmentIndex) * 0.55;
+    const x = segment.start.x + deltaX * progress + perpendicularX * offset;
+    const y = segment.start.y + deltaY * progress + perpendicularY * offset;
+    const particleIntensity = intensity * (0.78 + flicker * 0.22) * (1 - progress * 0.3);
+    const particleRadius = (0.9 + flicker * 0.7) * sizeScale;
+    const glowRadius = particleRadius * 4.5;
+    const particle = context.createRadialGradient(x, y, 0, x, y, glowRadius);
+    particle.addColorStop(0, `rgba(${coreColor}, ${0.9 * particleIntensity})`);
+    particle.addColorStop(0.3, `rgba(${particleColor}, ${0.42 * particleIntensity})`);
+    particle.addColorStop(1, `rgba(${particleColor}, 0)`);
+    context.fillStyle = particle;
+    context.fillRect(x - glowRadius, y - glowRadius, glowRadius * 2, glowRadius * 2);
+  }
   context.restore();
 }
 
@@ -1924,6 +1984,7 @@ function drawLightRays(path) {
   const centerPathIndex = Math.floor(path.paths.length / 2);
   path.paths.forEach((rayPath, pathIndex) => {
     const rayStrength = pathIndex === centerPathIndex ? 1 : 0.48;
+    const widthScale = getRayWidthScale(rayPath);
     rayPath.segments.forEach((segment, segmentIndex) => {
       const pulse = 0.82
         + 0.18 * (
@@ -1935,10 +1996,18 @@ function drawLightRays(path) {
         segment.start.y,
         segment.end.x,
         segment.end.y,
-        segment.reflected ? 3 : pathIndex === centerPathIndex ? 12 : 6,
-        segment.reflected ? 8 : 3,
+        (segment.reflected ? 3 : pathIndex === centerPathIndex ? 12 : 6) * widthScale,
+        (segment.reflected ? 8 : 3) * widthScale,
         intensity,
         segment.reflected
+      );
+      drawBeamParticles(
+        segment,
+        intensity,
+        segment.reflected,
+        pathIndex,
+        segmentIndex,
+        widthScale
       );
       drawLightFlare(
         segment.end.x,
@@ -1948,6 +2017,15 @@ function drawLightRays(path) {
         segment.reflected
       );
     });
+    if (rayPath.aperturePassed && rayPath.aperturePoint) {
+      drawLightFlare(
+        rayPath.aperturePoint.x,
+        rayPath.aperturePoint.y,
+        5 + rayStrength * 2,
+        rayStrength * 0.62,
+        false
+      );
+    }
   });
 }
 
