@@ -5,7 +5,7 @@
 html {
   min-width: 280px;
   min-height: 100%;
-  background: #a6dd25;
+  background: #06121d;
 }
 
 body {
@@ -17,9 +17,9 @@ body {
   padding: clamp(16px, 5vw, 48px);
   overflow-x: hidden;
   background:
-    radial-gradient(ellipse at 50% 45%, rgba(12, 54, 72, 0.38), transparent 58%),
-    linear-gradient(145deg, #217a0a 0%, #d11a7f 55%, #c90aa9 100%);
-  color: #c5152d;
+    radial-gradient(ellipse at 50% 45%, rgba(12, 54, 72, 0.42), transparent 58%),
+    linear-gradient(145deg, #06121d 0%, #0a1c2a 55%, #07131d 100%);
+  color: #c7e8ef;
   font-family: "Segoe UI", Arial, sans-serif;
 }
 
@@ -60,6 +60,10 @@ h1 {
   font-weight: 650;
   letter-spacing: 0.04em;
   text-shadow: 0 0 24px rgba(57, 214, 240, 0.25);
+}
+
+.game-header[hidden] {
+  display: none;
 }
 
 .game-frame {
@@ -109,6 +113,108 @@ h1 {
 #game-canvas:focus-visible {
   outline: 2px solid #8af3ff;
   outline-offset: 4px;
+}
+
+.main-menu {
+  position: absolute;
+  z-index: 2;
+  inset: clamp(5px, 1vw, 9px);
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(4, 22, 34, 0.52), rgba(3, 12, 21, 0.86)),
+    linear-gradient(135deg, rgba(9, 43, 58, 0.82), rgba(4, 14, 24, 0.9));
+}
+
+.main-menu[hidden] {
+  display: none;
+}
+
+.main-menu::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 38%, rgba(115, 228, 246, 0.13) 38.2%, transparent 38.5%),
+    radial-gradient(circle at 50% 50%, transparent 49%, rgba(115, 228, 246, 0.07) 49.2%, transparent 49.5%),
+    radial-gradient(ellipse at 20% 30%, rgba(49, 201, 230, 0.18), transparent 38%),
+    radial-gradient(ellipse at 82% 72%, rgba(25, 122, 161, 0.2), transparent 42%),
+    linear-gradient(115deg, transparent 35%, rgba(141, 245, 255, 0.08) 50%, transparent 65%);
+  background-size: 150% 150%;
+  content: "";
+  animation: menu-aurora 18s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.main-menu-content {
+  position: relative;
+  width: min(100%, 440px);
+  padding: clamp(14px, 3vw, 26px);
+  border: 1px solid rgba(115, 228, 246, 0.32);
+  background: rgba(3, 15, 25, 0.76);
+  box-shadow:
+    0 18px 55px rgba(0, 0, 0, 0.3),
+    inset 0 0 28px rgba(53, 169, 197, 0.08);
+  backdrop-filter: blur(8px);
+  text-align: center;
+}
+
+.menu-kicker {
+  margin: 0 0 8px;
+  color: #73e5f4;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+.main-menu-content h1 {
+  margin: 0;
+  color: #edfbff;
+  font-size: clamp(1.55rem, 5vw, 2.45rem);
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  text-shadow: 0 0 26px rgba(57, 214, 240, 0.32);
+}
+
+.menu-description {
+  margin: 10px 0 18px;
+  color: #a9ced8;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.main-menu-actions {
+  display: grid;
+  gap: 9px;
+  width: min(100%, 280px);
+  margin: 0 auto;
+}
+
+.menu-button {
+  min-height: 46px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.menu-footer {
+  margin: 18px 0 0;
+  color: #6597a5;
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+}
+
+@keyframes menu-aurora {
+  from {
+    background-position: 0% 50%;
+    opacity: 0.62;
+  }
+  to {
+    background-position: 100% 50%;
+    opacity: 1;
+  }
 }
 
 .level-menu {
@@ -371,6 +477,28 @@ h1 {
   font-weight: 650;
 }
 
+.menu-dialog-list {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 0;
+  padding-left: 1.25rem;
+  color: #c7e8ef;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  text-align: left;
+}
+
+.menu-credit-copy {
+  margin: 18px 0 0;
+  color: #c7e8ef;
+  font-size: 0.98rem;
+  line-height: 1.65;
+}
+
+.menu-dialog-close {
+  margin-top: 22px;
+}
+
 .tutorial-progress {
   margin: 12px 0 18px;
   color: #77ccdb;
@@ -454,6 +582,34 @@ h1 {
     letter-spacing: 0.16em;
   }
 
+  .main-menu-content {
+    padding: 10px;
+  }
+
+  .menu-kicker {
+    margin-bottom: 4px;
+    font-size: 0.52rem;
+    letter-spacing: 0.13em;
+  }
+
+  .main-menu-content h1 {
+    font-size: clamp(1.35rem, 6vw, 1.75rem);
+  }
+
+  .menu-description,
+  .menu-footer {
+    display: none;
+  }
+
+  .main-menu-actions {
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .menu-button {
+    min-height: 36px;
+  }
+
   .tutorial-actions {
     flex-wrap: wrap;
   }
@@ -463,8 +619,35 @@ h1 {
   }
 }
 
+@media (max-width: 320px) {
+  .main-menu-content {
+    padding: 6px;
+  }
+
+  .menu-kicker {
+    display: none;
+  }
+
+  .main-menu-content h1 {
+    font-size: 1.15rem;
+  }
+
+  .main-menu-actions {
+    gap: 4px;
+    margin-top: 4px;
+  }
+
+  .menu-button {
+    min-height: 32px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .level-completion {
+    animation: none;
+  }
+
+  .main-menu::before {
     animation: none;
   }
 }

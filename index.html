@@ -24,6 +24,25 @@
         >
           Your browser does not support HTML5 Canvas.
         </canvas>
+        <section class="main-menu" id="main-menu" aria-labelledby="main-menu-title">
+          <div class="main-menu-content">
+            <p class="menu-kicker">CRYOGENIC REFLECTION SYSTEMS</p>
+            <h1 id="main-menu-title">Cryo Catoptric</h1>
+            <p class="menu-description">Restore power to the vault by guiding sunlight through frozen chambers.</p>
+            <div class="main-menu-actions">
+              <button class="tutorial-button tutorial-button-primary menu-button" id="play-button" type="button">
+                Play
+              </button>
+              <button class="tutorial-button tutorial-button-secondary menu-button" id="instructions-button" type="button">
+                Instructions
+              </button>
+              <button class="tutorial-button tutorial-button-secondary menu-button" id="credits-button" type="button">
+                Credits
+              </button>
+            </div>
+            <p class="menu-footer">A LIGHT-ROUTING PUZZLE // SYSTEMS STANDBY</p>
+          </div>
+        </section>
       </section>
       <nav class="level-menu" id="level-menu" aria-label="Level selection" hidden>
         <p class="level-menu-status" id="level-menu-status" role="status" aria-live="polite">
@@ -44,6 +63,13 @@
             disabled
           >
             Level 2 locked
+          </button>
+          <button
+            class="tutorial-button tutorial-button-secondary"
+            id="back-to-main-menu"
+            type="button"
+          >
+            Back
           </button>
         </div>
       </nav>
@@ -134,6 +160,30 @@
           <button class="tutorial-button tutorial-button-secondary" id="tutorial-skip" type="button">Skip tutorial</button>
           <button class="tutorial-button tutorial-button-primary" id="tutorial-next" type="button">Continue</button>
         </div>
+      </dialog>
+      <dialog class="tutorial-dialog menu-dialog" id="menu-instructions" aria-labelledby="menu-instructions-title">
+        <p class="tutorial-kicker">FIELD GUIDE // CONTROLS</p>
+        <h2 id="menu-instructions-title">Instructions</h2>
+        <ul class="menu-dialog-list">
+          <li>Move the pointer to aim the selected reflector; click a reflector to select it.</li>
+          <li>Use A/D and Left/Right Arrow to rotate reflectors.</li>
+          <li>Guide sunlight through the reflectors and into the solar receivers.</li>
+          <li>In Level 2, manage the aperture, shutter, energy, hazards, and timed barriers.</li>
+          <li>Press Escape to pause. From the pause screen, press M to return to the menu.</li>
+        </ul>
+        <button class="tutorial-button tutorial-button-primary menu-dialog-close" id="close-instructions" type="button">
+          Back to menu
+        </button>
+      </dialog>
+      <dialog class="tutorial-dialog menu-dialog" id="menu-credits" aria-labelledby="menu-credits-title">
+        <p class="tutorial-kicker">PROJECT // CREDITS</p>
+        <h2 id="menu-credits-title">Credits</h2>
+        <p class="menu-credit-copy">
+          Cryo Catoptric is a cryogenic light-routing puzzle built with HTML, CSS, JavaScript, and HTML5 Canvas.
+        </p>
+        <button class="tutorial-button tutorial-button-primary menu-dialog-close" id="close-credits" type="button">
+          Back to menu
+        </button>
       </dialog>
       <p class="visually-hidden" id="game-status" aria-live="polite" aria-atomic="true"></p>
     </main>

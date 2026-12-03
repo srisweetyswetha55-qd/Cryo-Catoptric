@@ -1,6 +1,15 @@
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
 const { width, height } = canvas;
+const gameHeader = document.querySelector(".game-header");
+const mainMenu = document.getElementById("main-menu");
+const playButton = document.getElementById("play-button");
+const instructionsButton = document.getElementById("instructions-button");
+const creditsButton = document.getElementById("credits-button");
+const instructionsDialog = document.getElementById("menu-instructions");
+const creditsDialog = document.getElementById("menu-credits");
+const closeInstructionsButton = document.getElementById("close-instructions");
+const closeCreditsButton = document.getElementById("close-credits");
 const tutorialDialog = document.getElementById("level-one-tutorial");
 const tutorialTitle = document.getElementById("tutorial-title");
 const tutorialProgress = document.getElementById("tutorial-progress");
@@ -36,6 +45,7 @@ const levelMenu = document.getElementById("level-menu");
 const levelMenuStatus = document.getElementById("level-menu-status");
 const startLevelOneButton = document.getElementById("start-level-one");
 const startLevelTwoButton = document.getElementById("start-level-two");
+const backToMainMenuButton = document.getElementById("back-to-main-menu");
 const PROGRESS_STORAGE_KEY = "cryo-catoptric-unlocked-level";
 const MAX_LEVEL = 2;
 const LEVEL_ONE_TUTORIAL_STEPS = Object.freeze([
@@ -864,7 +874,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 });
 
 const STATE_MESSAGES = Object.freeze({
-  [GAME_STATES.MENU]: "Main menu. Level 1 selected. Press Enter or Space to start.",
+  [GAME_STATES.MENU]: "Main menu. Press Enter or Space to choose a level.",
   [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Red, amber, and cyan barriers cycle every four seconds; active barriers block light. Ice hazards and moving frost fractures also block beams and glow when a ray is nearby. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
@@ -874,7 +884,7 @@ const STATE_MESSAGES = Object.freeze({
 
 function getStateMessage(state = gameState) {
   if (state === GAME_STATES.MENU) {
-    return "Main menu. Level 1 selected. Press Enter or Space to start.";
+    return "Main menu. Press Enter or Space to choose a level.";
   }
   if (state === GAME_STATES.PLAYING && currentLevel === 1) {
     return "Level 1 tutorial: direct the sunlight through both reflectors to Solar 01. Use A/D and left/right to aim; press Escape to pause.";
@@ -933,6 +943,7 @@ function goBackTutorial() {
 
 const canvasStatus = document.getElementById("game-status");
 let gameState = GAME_STATES.MENU;
+let menuScreen = "home";
 let currentLevel = 1;
 let highestUnlockedLevel = 1;
 let levelProgressPersistenceError = false;
@@ -1052,13 +1063,41 @@ function getActiveColourBarriers() {
 }
 
 function renderLevelMenu() {
-  levelMenu.hidden = gameState !== GAME_STATES.MENU;
+  levelMenu.hidden = gameState !== GAME_STATES.MENU || menuScreen !== "levels";
   const levelTwoUnlocked = highestUnlockedLevel >= 2;
   startLevelTwoButton.disabled = !levelTwoUnlocked;
   startLevelTwoButton.textContent = levelTwoUnlocked ? "Start Level 2" : "Level 2 locked";
   levelMenuStatus.textContent = levelTwoUnlocked
     ? "Level 2 unlocked. Choose either level; Enter or Space starts Level 1."
     : "Level 1 selected. Level 2: Advanced Cryogenic Vault unlocks after completing Level 1.";
+}
+
+function renderMainMenu() {
+  const visible = gameState === GAME_STATES.MENU && menuScreen === "home";
+  mainMenu.hidden = !visible;
+  gameHeader.hidden = visible;
+}
+
+function showLevelSelection() {
+  if (gameState !== GAME_STATES.MENU) {
+    return;
+  }
+  menuScreen = "levels";
+  renderMainMenu();
+  renderLevelMenu();
+  setCanvasStatus("Level selection. Choose a level or press Enter to start Level 1.");
+  startLevelOneButton.focus();
+}
+
+function showMainMenu() {
+  if (gameState !== GAME_STATES.MENU) {
+    return;
+  }
+  menuScreen = "home";
+  renderMainMenu();
+  renderLevelMenu();
+  setCanvasStatus(getStateMessage());
+  playButton.focus();
 }
 
 function renderLevelOneObjectives() {
@@ -3144,6 +3183,9 @@ function drawCenteredText(text, y, font, color) {
 }
 
 function drawStateOverlay() {
+  if (gameState === GAME_STATES.MENU) {
+    return;
+  }
   if (gameState === GAME_STATES.PLAYING) {
     context.fillStyle = "rgba(4, 17, 26, 0.78)";
     context.fillRect(18, 18, 112, 28);
@@ -3183,11 +3225,6 @@ function drawStateOverlay() {
   context.fillRect(panelX + 28, panelY + 27, panelWidth - 56, 2);
 
   const overlays = {
-    [GAME_STATES.MENU]: {
-      title: "CRYO CATOPTRIC",
-      subtitle: "CRYOGENIC VAULT // SYSTEMS READY",
-      controls: "ENTER  /  SPACE     START LEVEL 1",
-    },
     [GAME_STATES.PAUSED]: {
       title: "SYSTEM PAUSED",
       subtitle: `LEVEL ${String(currentLevel).padStart(2, "0")}  //  ${getCurrentLevelConfiguration().name.toUpperCase()}`,
@@ -3233,6 +3270,7 @@ function setGameState(nextState) {
   renderLevelOneObjectives();
   renderLevelTwoObjectives();
   renderLevelCompletion();
+  renderMainMenu();
   renderLevelMenu();
   render();
   if (gameState === GAME_STATES.PLAYING) {
@@ -3369,8 +3407,9 @@ function endGame() {
 }
 
 function returnToMenu() {
+  menuScreen = "home";
   setGameState(GAME_STATES.MENU);
-  startLevelOneButton.focus();
+  playButton.focus();
 }
 
 function adjustAperture(direction) {
@@ -3432,6 +3471,13 @@ function selectReflector(index) {
 
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
+  if (instructionsDialog.open || creditsDialog.open) {
+    if (key === "escape") {
+      event.preventDefault();
+      (instructionsDialog.open ? instructionsDialog : creditsDialog).close();
+    }
+    return;
+  }
   if (tutorialDialog.open) {
     if (key === "escape") {
       event.preventDefault();
@@ -3439,10 +3485,7 @@ function handleKeyDown(event) {
     }
     return;
   }
-  if (event.target === continueLevelTwoButton && (key === "enter" || key === " ")) {
-    return;
-  }
-  if (event.target === startLevelOneButton || event.target === startLevelTwoButton) {
+  if (event.target instanceof HTMLButtonElement && (key === "enter" || key === " ")) {
     return;
   }
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
@@ -3476,7 +3519,13 @@ function handleKeyDown(event) {
   } else if (gameState === GAME_STATES.PLAYING && isSelectionKey) {
     selectReflector(Number(key) - 1);
   } else if (gameState === GAME_STATES.MENU && (key === "enter" || key === " ")) {
-    startGame();
+    if (menuScreen === "home") {
+      showLevelSelection();
+    } else {
+      startGame(1);
+    }
+  } else if (gameState === GAME_STATES.MENU && key === "escape" && menuScreen === "levels") {
+    showMainMenu();
   } else if (gameState === GAME_STATES.PLAYING && key === "escape") {
     pauseGame();
   } else if (gameState === GAME_STATES.PAUSED) {
@@ -3570,6 +3619,14 @@ function handleApertureWheel(event) {
 
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
+playButton.addEventListener("click", showLevelSelection);
+instructionsButton.addEventListener("click", () => instructionsDialog.showModal());
+creditsButton.addEventListener("click", () => creditsDialog.showModal());
+closeInstructionsButton.addEventListener("click", () => instructionsDialog.close());
+closeCreditsButton.addEventListener("click", () => creditsDialog.close());
+instructionsDialog.addEventListener("close", () => instructionsButton.focus());
+creditsDialog.addEventListener("close", () => creditsButton.focus());
+backToMainMenuButton.addEventListener("click", showMainMenu);
 tutorialNextButton.addEventListener("click", advanceTutorial);
 tutorialBackButton.addEventListener("click", goBackTutorial);
 tutorialSkipButton.addEventListener("click", closeLevelOneTutorial);
@@ -3721,5 +3778,6 @@ canvas.dataset.state = gameState;
 setCanvasStatus(levelProgressPersistenceError
   ? `Saved level progress could not be loaded. ${getStateMessage()}`
   : getStateMessage());
+renderMainMenu();
 renderLevelMenu();
 render();
