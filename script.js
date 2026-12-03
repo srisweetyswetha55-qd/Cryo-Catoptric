@@ -1850,6 +1850,11 @@ function calculateLightPath() {
     colourBarriers.some((barrier) => barrier.id === id)
   );
   const warningHazards = obstacleWarnings;
+  const apertureBlockedRays = paths.filter((path) => !path.aperturePassed).length;
+  const shutterBlockedRays = paths.filter((path) =>
+    path.aperturePassed && !path.shutterPassed
+  ).length;
+  const gateBlockedRays = apertureBlockedRays + shutterBlockedRays;
   const containsFrostFracture = (hazards) => hazards.some((id) =>
     frostFractures.some((fracture) => fracture.id === id)
   );
@@ -1876,12 +1881,15 @@ function calculateLightPath() {
     obstacleHits,
     obstacleWarnings,
     collisionState: {
-      status: obstacleHits.length > 0
+      status: obstacleHits.length > 0 || gateBlockedRays > 0
         ? "blocked"
         : warningHazards.length > 0
           ? "warning"
           : "clear",
       blockedRays: obstacleHits.length,
+      apertureBlockedRays,
+      shutterBlockedRays,
+      gateBlockedRays,
       blockingHazards,
       blockingBarriers,
       warningHazards,
@@ -2383,6 +2391,8 @@ function drawCollisionStatus() {
   const {
     status,
     blockedRays,
+    apertureBlockedRays,
+    shutterBlockedRays,
     barrierBlocked,
     frostFractureBlocked,
   } = currentLightPath.collisionState;
@@ -2390,12 +2400,22 @@ function drawCollisionStatus() {
     currentLightPath.collisionState.blockingBarriers.includes(barrier.id)
   );
   const warningColor = status === "blocked"
-    ? blockingBarrier?.color ?? "#ffc17a"
+    ? blockedRays > 0
+      ? blockingBarrier?.color ?? "#ffc17a"
+      : "#7bf0ff"
     : status === "warning"
       ? "#7bf0ff"
       : "#b9ffef";
   const message = status === "blocked"
-    ? `${barrierBlocked ? "BARRIER" : frostFractureBlocked ? "FRACTURE" : "ICE HAZARD"} BLOCKED ${blockedRays} RAY${blockedRays === 1 ? "" : "S"}`
+    ? barrierBlocked
+      ? `BARRIER BLOCKED ${blockedRays} RAY${blockedRays === 1 ? "" : "S"}`
+      : frostFractureBlocked
+        ? `FRACTURE BLOCKED ${blockedRays} RAY${blockedRays === 1 ? "" : "S"}`
+        : blockedRays > 0
+          ? `ICE HAZARD BLOCKED ${blockedRays} RAY${blockedRays === 1 ? "" : "S"}`
+          : apertureBlockedRays > 0
+            ? `APERTURE BLOCKED ${apertureBlockedRays} RAY${apertureBlockedRays === 1 ? "" : "S"}`
+            : `SHUTTER BLOCKED ${shutterBlockedRays} RAY${shutterBlockedRays === 1 ? "" : "S"}`
     : status === "warning"
       ? "WARNING  HAZARD NEAR LIGHT PATH"
       : "LIGHT PATH CLEAR";
@@ -2472,6 +2492,8 @@ function updateCollisionAnnouncement() {
   const {
     status,
     blockedRays,
+    apertureBlockedRays,
+    shutterBlockedRays,
     barrierBlocked,
     frostFractureBlocked,
   } = currentLightPath.collisionState;
@@ -2479,7 +2501,11 @@ function updateCollisionAnnouncement() {
     ? "barrier"
     : frostFractureBlocked
       ? "fracture"
-      : "hazard";
+      : blockedRays > 0
+        ? "hazard"
+        : apertureBlockedRays > 0
+          ? "aperture"
+          : "shutter";
   const announcement = `${status === "blocked" ? collisionType : "clear"}:${activeBarrierPhaseIndex}`;
   if (announcement === lastCollisionAnnouncement) {
     return;
@@ -2492,9 +2518,18 @@ function updateCollisionAnnouncement() {
       ? "Colour barrier"
       : frostFractureBlocked
         ? "Frost fracture"
-        : "Ice hazard";
-    const rayLabel = blockedRays === 1 ? "light ray" : "light rays";
-    setCanvasStatus(`Active barrier phase ${phaseName}. ${source} blocked ${blockedRays} ${rayLabel}. ${STATE_MESSAGES[gameState]}`);
+        : blockedRays > 0
+          ? "Ice hazard"
+          : apertureBlockedRays > 0
+            ? "Aperture"
+            : "Shutter";
+    const blockedCount = collisionType === "aperture"
+      ? apertureBlockedRays
+      : collisionType === "shutter"
+        ? shutterBlockedRays
+        : blockedRays;
+    const rayLabel = blockedCount === 1 ? "light ray" : "light rays";
+    setCanvasStatus(`${source} blocked ${blockedCount} ${rayLabel}. ${STATE_MESSAGES[gameState]}`);
   } else if (status === "warning") {
     setCanvasStatus(`Active barrier phase ${phaseName}. A hazard is near the light path. ${STATE_MESSAGES[gameState]}`);
   } else {
