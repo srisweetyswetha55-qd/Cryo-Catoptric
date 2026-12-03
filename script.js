@@ -161,8 +161,8 @@ const COLOUR_BARRIER_LAYOUT = Object.freeze([
     label: "RED BARRIER",
     color: "#ff5b73",
     pattern: "pulse",
-    centerX: 340,
-    y: 354,
+    centerX: 300,
+    y: 260,
     width: 52,
     active: true,
   }),
@@ -172,22 +172,30 @@ const COLOUR_BARRIER_LAYOUT = Object.freeze([
     color: "#ffc15b",
     pattern: "chevron",
     centerX: 400,
-    y: 354,
+    y: 270,
     width: 52,
-    active: true,
+    active: false,
   }),
   Object.freeze({
     id: "barrier-cyan",
     label: "CYAN BARRIER",
     color: "#5cecff",
     pattern: "grid",
-    centerX: 460,
-    y: 354,
+    centerX: 560,
+    y: 258,
     width: 52,
     active: false,
   }),
 ]);
-const colourBarriers = COLOUR_BARRIER_LAYOUT.map((layout) => ({ ...layout }));
+const COLOUR_BARRIER_PHASE_DURATION = 4;
+const COLOUR_BARRIER_TRANSITION_SMOOTHING = 12;
+const colourBarriers = COLOUR_BARRIER_LAYOUT.map((layout) => ({
+  ...layout,
+  activation: layout.active ? 1 : 0,
+  targetActive: layout.active,
+}));
+let activeBarrierPhaseIndex = 0;
+let barrierPhaseElapsed = 0;
 
 function polygon(points, fill, stroke) {
   context.beginPath();
@@ -669,7 +677,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 
 const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
-  [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Ice hazards and moving frost fractures block beams and glow when a ray is nearby. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
+  [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Red, amber, and cyan barriers cycle every four seconds; active barriers block light. Ice hazards and moving frost fractures also block beams and glow when a ray is nearby. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
@@ -792,6 +800,7 @@ function update(deltaTime) {
 
   animationTime += deltaTime;
   updateFrostFractures();
+  updateColourBarrierCycle(deltaTime);
   currentLightPath = calculateLightPath();
   updateReceiverStates(currentLightPath, deltaTime);
 
@@ -816,6 +825,26 @@ function updateFrostFractures() {
     fracture.x = fracture.baseX + Math.sin(movementPhase) * fracture.travelX;
     fracture.y = fracture.baseY + Math.cos(movementPhase * 0.78) * fracture.travelY;
   }
+}
+
+function updateColourBarrierCycle(deltaTime) {
+  barrierPhaseElapsed += deltaTime;
+  while (barrierPhaseElapsed >= COLOUR_BARRIER_PHASE_DURATION) {
+    barrierPhaseElapsed -= COLOUR_BARRIER_PHASE_DURATION;
+    activeBarrierPhaseIndex = (activeBarrierPhaseIndex + 1) % colourBarriers.length;
+  }
+
+  const smoothing = 1 - Math.exp(-COLOUR_BARRIER_TRANSITION_SMOOTHING * deltaTime);
+  colourBarriers.forEach((barrier, index) => {
+    barrier.targetActive = index === activeBarrierPhaseIndex;
+    barrier.activation += (Number(barrier.targetActive) - barrier.activation) * smoothing;
+    if (Math.abs(Number(barrier.targetActive) - barrier.activation) < 0.001) {
+      barrier.activation = Number(barrier.targetActive);
+    }
+    barrier.active = barrier.targetActive
+      ? barrier.activation >= 0.5
+      : barrier.activation > 0.5;
+  });
 }
 
 function drawIceMotes() {
@@ -1153,28 +1182,31 @@ function drawIceHazards() {
 
 function drawColourBarriers() {
   for (const barrier of colourBarriers) {
-    const { centerX, y, width, color, active } = barrier;
+    const { centerX, y, width, color, active, activation } = barrier;
     const left = centerX - width / 2;
     const fieldTop = y - 7;
     const pulse = (Math.sin(animationTime * 4 + centerX) + 1) / 2;
+    const collisionCount = currentLightPath.obstacleHits.filter(
+      (hit) => hit.id === barrier.id
+    ).length;
 
     context.save();
     context.lineWidth = 2;
-    context.strokeStyle = active ? color : "rgba(151, 190, 201, 0.48)";
+    context.strokeStyle = color;
+    context.globalAlpha = 0.3 + activation * 0.7;
     context.fillStyle = "rgba(4, 17, 26, 0.88)";
-    context.fillRect(left - 4, fieldTop - 4, width + 8, 24);
-    context.strokeRect(left - 4, fieldTop - 4, width + 8, 24);
+    context.fillRect(left - 4, fieldTop - 4, width + 8, 20);
+    context.strokeRect(left - 4, fieldTop - 4, width + 8, 20);
 
-    context.fillStyle = active ? color : "rgba(108, 139, 151, 0.14)";
-    context.globalAlpha = active ? 0.25 + pulse * 0.18 : 0.4;
-    if (active) {
-      context.shadowColor = color;
-      context.shadowBlur = 8 + pulse * 8;
-    }
+    context.fillStyle = color;
+    context.globalAlpha = 0.08 + activation * (0.25 + pulse * 0.18);
+    context.shadowColor = color;
+    context.shadowBlur = activation * (8 + pulse * 8);
     context.fillRect(left, fieldTop, width, 14);
     context.shadowBlur = 0;
     context.globalAlpha = 1;
-    context.strokeStyle = active ? color : "rgba(151, 190, 201, 0.42)";
+    context.strokeStyle = color;
+    context.globalAlpha = 0.3 + activation * 0.7;
     context.lineWidth = 1;
     context.setLineDash(active ? [] : [3, 3]);
     context.strokeRect(left, fieldTop, width, 14);
@@ -1183,7 +1215,7 @@ function drawColourBarriers() {
     if (barrier.pattern === "pulse") {
       for (let stripe = 0; stripe < 4; stripe += 1) {
         const stripeX = left + 6 + stripe * 12;
-        context.fillStyle = `rgba(255, 255, 255, ${active ? 0.22 + pulse * 0.32 : 0.2})`;
+        context.fillStyle = `rgba(255, 255, 255, ${0.12 + activation * (0.22 + pulse * 0.32)})`;
         context.fillRect(stripeX, fieldTop + 2, 3, 10);
       }
     } else if (barrier.pattern === "chevron") {
@@ -1194,13 +1226,13 @@ function drawColourBarriers() {
         context.lineTo(stripeX + 5, fieldTop + 7);
         context.lineTo(stripeX, fieldTop + 11);
       }
-      context.strokeStyle = `rgba(255, 255, 255, ${active ? 0.72 : 0.24})`;
+      context.strokeStyle = `rgba(255, 255, 255, ${0.16 + activation * 0.56})`;
       context.lineWidth = 1.5;
       context.stroke();
     } else if (barrier.pattern === "grid") {
       for (let column = 0; column < 5; column += 1) {
         for (let row = 0; row < 2; row += 1) {
-          context.fillStyle = `rgba(255, 255, 255, ${active ? 0.72 : 0.24})`;
+          context.fillStyle = `rgba(255, 255, 255, ${0.16 + activation * 0.56})`;
           context.fillRect(left + 5 + column * 10, fieldTop + 3 + row * 5, 2, 2);
         }
       }
@@ -1212,19 +1244,17 @@ function drawColourBarriers() {
       context.lineTo(left + width - 7, fieldTop + 11);
       context.moveTo(left + width - 7, fieldTop + 3);
       context.lineTo(left + 7, fieldTop + 11);
-      context.strokeStyle = "rgba(151, 190, 201, 0.54)";
+      context.strokeStyle = `rgba(151, 190, 201, ${0.54 * (1 - activation)})`;
       context.stroke();
     }
 
-    context.fillStyle = active ? color : "#8faab3";
-    context.font = "700 7px Segoe UI, Arial, sans-serif";
-    context.textAlign = "center";
-    context.textBaseline = "top";
-    context.fillText(
-      `${barrier.label}  ${active ? "ACTIVE" : "INACTIVE"}`,
-      centerX,
-      y + 15
-    );
+    context.globalAlpha = 1;
+    if (collisionCount > 0) {
+      context.font = "700 10px Segoe UI, Arial, sans-serif";
+      context.textBaseline = "middle";
+      context.fillStyle = "#fff1d4";
+      context.fillText("!", left + width - 2, fieldTop - 3);
+    }
     context.restore();
   }
 }
@@ -1420,6 +1450,50 @@ function distanceToSegment(point, start, end) {
   return Math.hypot(point.x - closestX, point.y - closestY);
 }
 
+function findSegmentRectangleCollision(start, end, rectangle) {
+  const deltaX = end.x - start.x;
+  const deltaY = end.y - start.y;
+  let entry = 0;
+  let exit = 1;
+  const axes = [
+    { origin: start.x, delta: deltaX, min: rectangle.left, max: rectangle.right },
+    { origin: start.y, delta: deltaY, min: rectangle.top, max: rectangle.bottom },
+  ];
+
+  for (const axis of axes) {
+    if (axis.delta === 0) {
+      if (axis.origin < axis.min || axis.origin > axis.max) {
+        return null;
+      }
+      continue;
+    }
+
+    let near = (axis.min - axis.origin) / axis.delta;
+    let far = (axis.max - axis.origin) / axis.delta;
+    if (near > far) {
+      [near, far] = [far, near];
+    }
+    entry = Math.max(entry, near);
+    exit = Math.min(exit, far);
+    if (entry > exit) {
+      return null;
+    }
+  }
+
+  if (exit < 0 || entry > 1) {
+    return null;
+  }
+
+  const amount = Math.max(0, entry);
+  return {
+    amount,
+    point: {
+      x: start.x + deltaX * amount,
+      y: start.y + deltaY * amount,
+    },
+  };
+}
+
 function findNearestObstacleCollision(start, end) {
   const deltaX = end.x - start.x;
   const deltaY = end.y - start.y;
@@ -1455,6 +1529,24 @@ function findNearestObstacleCollision(start, end) {
           x: start.x + deltaX * amount,
           y: start.y + deltaY * amount,
         },
+      };
+    }
+  }
+
+  for (const barrier of colourBarriers) {
+    if (!barrier.active) {
+      continue;
+    }
+    const intersection = findSegmentRectangleCollision(start, end, {
+      left: barrier.centerX - barrier.width / 2,
+      right: barrier.centerX + barrier.width / 2,
+      top: barrier.y - 7,
+      bottom: barrier.y + 7,
+    });
+    if (intersection && (!nearestCollision || intersection.amount < nearestCollision.amount)) {
+      nearestCollision = {
+        obstacle: barrier,
+        ...intersection,
       };
     }
   }
@@ -1671,6 +1763,9 @@ function calculateLightPath() {
   const obstacleHits = paths.flatMap((path) => path.obstacleHits);
   const obstacleWarnings = [...new Set(paths.flatMap((path) => path.obstacleWarnings))];
   const blockingHazards = [...new Set(obstacleHits.map((hit) => hit.id))];
+  const blockingBarriers = blockingHazards.filter((id) =>
+    colourBarriers.some((barrier) => barrier.id === id)
+  );
   const warningHazards = obstacleWarnings;
   const containsFrostFracture = (hazards) => hazards.some((id) =>
     frostFractures.some((fracture) => fracture.id === id)
@@ -1703,7 +1798,9 @@ function calculateLightPath() {
           : "clear",
       blockedRays: obstacleHits.length,
       blockingHazards,
+      blockingBarriers,
       warningHazards,
+      barrierBlocked: blockingBarriers.length > 0,
       frostFractureBlocked: containsFrostFracture(blockingHazards),
     },
   };
@@ -1948,6 +2045,8 @@ function render() {
   drawShutterStatus();
   drawObjectiveStatus();
   drawCollisionStatus();
+  drawColourBarrierCycleStatus();
+  drawColourBarrierStateList();
   updateCollisionAnnouncement();
 }
 
@@ -2030,14 +2129,22 @@ function drawObjectiveStatus() {
 }
 
 function drawCollisionStatus() {
-  const { status, blockedRays, frostFractureBlocked } = currentLightPath.collisionState;
+  const {
+    status,
+    blockedRays,
+    barrierBlocked,
+    frostFractureBlocked,
+  } = currentLightPath.collisionState;
+  const blockingBarrier = colourBarriers.find((barrier) =>
+    currentLightPath.collisionState.blockingBarriers.includes(barrier.id)
+  );
   const warningColor = status === "blocked"
-    ? "#ffc17a"
+    ? blockingBarrier?.color ?? "#ffc17a"
     : status === "warning"
       ? "#7bf0ff"
       : "#b9ffef";
   const message = status === "blocked"
-    ? `${frostFractureBlocked ? "FRACTURE" : "ICE HAZARD"} BLOCKED ${blockedRays} RAY${blockedRays === 1 ? "" : "S"}`
+    ? `${barrierBlocked ? "BARRIER" : frostFractureBlocked ? "FRACTURE" : "ICE HAZARD"} BLOCKED ${blockedRays} RAY${blockedRays === 1 ? "" : "S"}`
     : status === "warning"
       ? "WARNING  HAZARD NEAR LIGHT PATH"
       : "LIGHT PATH CLEAR";
@@ -2053,26 +2160,79 @@ function drawCollisionStatus() {
   context.fillText(message, 28, 191);
 }
 
+function drawColourBarrierCycleStatus() {
+  const phase = COLOUR_BARRIER_LAYOUT[activeBarrierPhaseIndex];
+  const remaining = Math.max(0, COLOUR_BARRIER_PHASE_DURATION - barrierPhaseElapsed);
+  context.fillStyle = "rgba(4, 17, 26, 0.84)";
+  context.fillRect(18, 206, 250, 22);
+  context.strokeStyle = phase.color;
+  context.strokeRect(18, 206, 250, 22);
+  context.font = "700 9px Segoe UI, Arial, sans-serif";
+  context.fillStyle = phase.color;
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText(
+    `ACTIVE PHASE  ${phase.label.replace(" BARRIER", "")}  ${remaining.toFixed(1)}s`,
+    28,
+    217
+  );
+}
+
+function drawColourBarrierStateList() {
+  context.fillStyle = "rgba(4, 17, 26, 0.84)";
+  context.fillRect(18, 232, 250, 20);
+  context.strokeStyle = "rgba(101, 225, 243, 0.42)";
+  context.strokeRect(18, 232, 250, 20);
+  context.font = "700 7px Segoe UI, Arial, sans-serif";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+
+  let x = 25;
+  for (const barrier of colourBarriers) {
+    const colorName = barrier.label.split(" ")[0];
+    const stateLabel = `${colorName} ${barrier.active ? "ACTIVE" : "INACTIVE"}`;
+    context.fillStyle = barrier.active ? barrier.color : "#8faab3";
+    context.fillRect(x, 239, 6, 6);
+    context.fillText(stateLabel, x + 10, 242);
+    x += context.measureText(stateLabel).width + 18;
+  }
+}
+
 function updateCollisionAnnouncement() {
   if (gameState !== GAME_STATES.PLAYING) {
     return;
   }
 
-  const { status, blockedRays, frostFractureBlocked } = currentLightPath.collisionState;
-  const announcement = status === "blocked"
-    ? `blocked:${frostFractureBlocked ? "fracture" : "hazard"}`
-    : "clear";
+  const {
+    status,
+    blockedRays,
+    barrierBlocked,
+    frostFractureBlocked,
+  } = currentLightPath.collisionState;
+  const collisionType = barrierBlocked
+    ? "barrier"
+    : frostFractureBlocked
+      ? "fracture"
+      : "hazard";
+  const announcement = `${status === "blocked" ? collisionType : "clear"}:${activeBarrierPhaseIndex}`;
   if (announcement === lastCollisionAnnouncement) {
     return;
   }
 
   lastCollisionAnnouncement = announcement;
+  const phaseName = COLOUR_BARRIER_LAYOUT[activeBarrierPhaseIndex].label.replace(" BARRIER", "");
   if (status === "blocked") {
-    const source = frostFractureBlocked ? "Frost fracture" : "Ice hazard";
+    const source = barrierBlocked
+      ? "Colour barrier"
+      : frostFractureBlocked
+        ? "Frost fracture"
+        : "Ice hazard";
     const rayLabel = blockedRays === 1 ? "light ray" : "light rays";
-    canvasStatus.textContent = `${source} blocked ${blockedRays} ${rayLabel}. ${STATE_MESSAGES[gameState]}`;
+    canvasStatus.textContent = `Active barrier phase ${phaseName}. ${source} blocked ${blockedRays} ${rayLabel}. ${STATE_MESSAGES[gameState]}`;
+  } else if (status === "warning") {
+    canvasStatus.textContent = `Active barrier phase ${phaseName}. A hazard is near the light path. ${STATE_MESSAGES[gameState]}`;
   } else {
-    canvasStatus.textContent = `Light path clear. ${STATE_MESSAGES[gameState]}`;
+    canvasStatus.textContent = `Active barrier phase ${phaseName}. Light path clear. ${STATE_MESSAGES[gameState]}`;
   }
 }
 
@@ -2220,6 +2380,13 @@ function startGame() {
     throw new Error(`Cannot start a new game from "${gameState}".`);
   }
   lastCollisionAnnouncement = null;
+  activeBarrierPhaseIndex = 0;
+  barrierPhaseElapsed = 0;
+  colourBarriers.forEach((barrier, index) => {
+    barrier.targetActive = index === activeBarrierPhaseIndex;
+    barrier.activation = Number(barrier.targetActive);
+    barrier.active = barrier.targetActive;
+  });
   currentLevel = 1;
   apertureWidth = APERTURE_GEOMETRY.defaultWidth;
   apertureAngle = 0;
@@ -2509,10 +2676,24 @@ window.CryoCatoptricGame = Object.freeze({
     label: barrier.label,
     color: barrier.color,
     active: barrier.active,
+    activation: barrier.activation,
+    targetActive: barrier.targetActive,
+    blockingRays: currentLightPath.obstacleHits.filter((hit) => hit.id === barrier.id).length,
   })),
+  getColourBarrierCycleState: () => {
+    const phase = COLOUR_BARRIER_LAYOUT[activeBarrierPhaseIndex];
+    return {
+      phase: phase.label.replace(" BARRIER", ""),
+      color: phase.color,
+      phaseIndex: activeBarrierPhaseIndex,
+      phaseDuration: COLOUR_BARRIER_PHASE_DURATION,
+      timeRemaining: Math.max(0, COLOUR_BARRIER_PHASE_DURATION - barrierPhaseElapsed),
+    };
+  },
   getCollisionState: () => ({
     ...currentLightPath.collisionState,
     blockingHazards: [...currentLightPath.collisionState.blockingHazards],
+    blockingBarriers: [...currentLightPath.collisionState.blockingBarriers],
     warningHazards: [...currentLightPath.collisionState.warningHazards],
   }),
   getReflectorAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.angle,
