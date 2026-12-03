@@ -1,6 +1,13 @@
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
 const { width, height } = canvas;
+const REFLECTOR_GEOMETRY = Object.freeze({
+  centerX: width / 2,
+  vertexY: 296,
+  rimY: 222,
+  halfWidth: 140,
+});
+const SUNLIGHT_SOURCE = Object.freeze({ x: width / 2, y: 110 });
 
 function polygon(points, fill, stroke) {
   context.beginPath();
@@ -196,8 +203,7 @@ function drawSunlightMount() {
 
 function drawReflectorStand(targetContext) {
   const reflectorContext = targetContext;
-  const centerX = width / 2;
-  const vertexY = 296;
+  const { centerX, vertexY } = REFLECTOR_GEOMETRY;
 
   reflectorContext.save();
   reflectorContext.lineCap = "round";
@@ -234,10 +240,7 @@ function drawReflectorStand(targetContext) {
 
 function drawParabolicReflector(targetContext, angle) {
   const reflectorContext = targetContext;
-  const centerX = width / 2;
-  const rimY = 222;
-  const vertexY = 296;
-  const halfWidth = 140;
+  const { centerX, rimY, vertexY, halfWidth } = REFLECTOR_GEOMETRY;
 
   reflectorContext.save();
   reflectorContext.translate(centerX, vertexY);
@@ -308,8 +311,7 @@ function drawParabolicReflector(targetContext, angle) {
 }
 
 function drawRotationHub(targetContext) {
-  const centerX = width / 2;
-  const vertexY = 296;
+  const { centerX, vertexY } = REFLECTOR_GEOMETRY;
   targetContext.beginPath();
   targetContext.arc(centerX, vertexY, 13, 0, Math.PI * 2);
   targetContext.fillStyle = "#102e40";
@@ -558,41 +560,128 @@ function drawIceMotes() {
 
 function drawSunlightSource() {
   const pulse = 0.91 + Math.sin(animationTime * 1.6) * 0.09;
-  const beam = context.createLinearGradient(0, 120, 0, 350);
-  beam.addColorStop(0, `rgba(255, 232, 183, ${0.19 * pulse})`);
-  beam.addColorStop(0.48, `rgba(255, 226, 177, ${0.07 * pulse})`);
-  beam.addColorStop(1, "rgba(255, 226, 177, 0)");
-  polygon([[385, 120], [415, 120], [525, 339], [275, 339]], beam);
-
   const haloRadius = 82 + pulse * 8;
-  const halo = context.createRadialGradient(400, 110, 3, 400, 110, haloRadius);
+  const { x, y } = SUNLIGHT_SOURCE;
+  const halo = context.createRadialGradient(x, y, 3, x, y, haloRadius);
   halo.addColorStop(0, `rgba(255, 250, 230, ${0.44 * pulse})`);
   halo.addColorStop(0.16, `rgba(255, 225, 169, ${0.2 * pulse})`);
   halo.addColorStop(0.5, `rgba(123, 219, 236, ${0.08 * pulse})`);
   halo.addColorStop(1, "rgba(123, 219, 236, 0)");
   context.fillStyle = halo;
-  context.fillRect(400 - haloRadius, 110 - haloRadius, haloRadius * 2, haloRadius * 2);
-
-  const reflection = context.createRadialGradient(400, 337, 2, 400, 337, 98);
-  reflection.addColorStop(0, `rgba(255, 235, 190, ${0.19 * pulse})`);
-  reflection.addColorStop(1, "rgba(255, 235, 190, 0)");
-  context.fillStyle = reflection;
-  context.fillRect(302, 320, 196, 34);
+  context.fillRect(x - haloRadius, y - haloRadius, haloRadius * 2, haloRadius * 2);
 
   context.save();
   context.shadowColor = "#fff0bc";
   context.shadowBlur = 20 + pulse * 8;
   context.fillStyle = "#fff9e8";
   context.beginPath();
-  context.arc(400, 110, 6 + pulse, 0, Math.PI * 2);
+  context.arc(x, y, 6 + pulse, 0, Math.PI * 2);
   context.fill();
   context.shadowBlur = 0;
   context.strokeStyle = `rgba(255, 244, 211, ${0.72 * pulse})`;
   context.lineWidth = 1.5;
   context.beginPath();
-  context.arc(400, 110, 13 + pulse * 2, 0, Math.PI * 2);
+  context.arc(x, y, 13 + pulse * 2, 0, Math.PI * 2);
   context.stroke();
   context.restore();
+}
+
+function calculateLightPath() {
+  const { centerX, vertexY, rimY, halfWidth } = REFLECTOR_GEOMETRY;
+  const surfaceOffset = -42;
+  const surfaceDepth = vertexY - rimY;
+  const localHitY = vertexY - (surfaceOffset / halfWidth) ** 2 * surfaceDepth;
+  const cosine = Math.cos(reflectorAngle);
+  const sine = Math.sin(reflectorAngle);
+  const hitX = centerX + surfaceOffset * cosine - (localHitY - vertexY) * sine;
+  const hitY = vertexY + surfaceOffset * sine + (localHitY - vertexY) * cosine;
+
+  const incomingX = hitX - SUNLIGHT_SOURCE.x;
+  const incomingY = hitY - (SUNLIGHT_SOURCE.y + 10);
+  const incomingLength = Math.hypot(incomingX, incomingY);
+  const directionX = incomingX / incomingLength;
+  const directionY = incomingY / incomingLength;
+
+  const slope = -2 * surfaceDepth * surfaceOffset / halfWidth ** 2;
+  const normalLength = Math.hypot(slope, 1);
+  const localNormalX = slope / normalLength;
+  const localNormalY = -1 / normalLength;
+  const normalX = localNormalX * cosine - localNormalY * sine;
+  const normalY = localNormalX * sine + localNormalY * cosine;
+  const normalDot = directionX * normalX + directionY * normalY;
+  const reflectedX = directionX - 2 * normalDot * normalX;
+  const reflectedY = directionY - 2 * normalDot * normalY;
+  const rayLength = 260;
+
+  return {
+    sourceX: SUNLIGHT_SOURCE.x,
+    sourceY: SUNLIGHT_SOURCE.y + 10,
+    hitX,
+    hitY,
+    targetX: hitX + reflectedX * rayLength,
+    targetY: hitY + reflectedY * rayLength,
+  };
+}
+
+function drawRayBeam(startX, startY, endX, endY, startWidth, endWidth, intensity, reflected) {
+  const deltaX = endX - startX;
+  const deltaY = endY - startY;
+  const length = Math.hypot(deltaX, deltaY);
+  if (length === 0) {
+    return;
+  }
+
+  const perpendicularX = -deltaY / length;
+  const perpendicularY = deltaX / length;
+  const startHalfWidth = startWidth / 2;
+  const endHalfWidth = endWidth / 2;
+  const tint = reflected ? "139, 239, 255" : "255, 237, 191";
+  const beam = context.createLinearGradient(startX, startY, endX, endY);
+  beam.addColorStop(0, `rgba(${tint}, ${0.08 * intensity})`);
+  beam.addColorStop(0.72, `rgba(${tint}, ${0.2 * intensity})`);
+  beam.addColorStop(1, `rgba(${tint}, ${0.38 * intensity})`);
+  polygon(
+    [
+      [startX + perpendicularX * startHalfWidth, startY + perpendicularY * startHalfWidth],
+      [startX - perpendicularX * startHalfWidth, startY - perpendicularY * startHalfWidth],
+      [endX - perpendicularX * endHalfWidth, endY - perpendicularY * endHalfWidth],
+      [endX + perpendicularX * endHalfWidth, endY + perpendicularY * endHalfWidth],
+    ],
+    beam
+  );
+
+  context.save();
+  context.beginPath();
+  context.moveTo(startX, startY);
+  context.lineTo(endX, endY);
+  context.strokeStyle = reflected
+    ? `rgba(225, 251, 255, ${0.82 * intensity})`
+    : `rgba(255, 249, 225, ${0.72 * intensity})`;
+  context.lineWidth = 1.5;
+  context.shadowColor = reflected ? "#69eaff" : "#fff0b8";
+  context.shadowBlur = 11;
+  context.stroke();
+  context.restore();
+}
+
+function drawLightFlare(x, y, radius, intensity, reflected) {
+  const centerColor = reflected ? "200, 250, 255" : "255, 255, 235";
+  const haloColor = reflected ? "88, 220, 246" : "255, 228, 166";
+  const flare = context.createRadialGradient(x, y, 1, x, y, radius);
+  flare.addColorStop(0, `rgba(${centerColor}, ${0.72 * intensity})`);
+  flare.addColorStop(0.18, `rgba(${haloColor}, ${0.3 * intensity})`);
+  flare.addColorStop(1, `rgba(${haloColor}, 0)`);
+  context.fillStyle = flare;
+  context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+}
+
+function drawLightRays() {
+  const path = calculateLightPath();
+  const pulse = 0.88 + (Math.sin(animationTime * 2) + 1) * 0.06;
+  drawRayBeam(path.sourceX, path.sourceY, path.hitX, path.hitY, 12, 3, pulse, false);
+  drawRayBeam(path.hitX, path.hitY, path.targetX, path.targetY, 3, 11, pulse, true);
+  drawLightFlare(path.hitX, path.hitY, 20, pulse, false);
+  drawLightFlare(path.targetX, path.targetY, 26, pulse, true);
 }
 
 function render() {
@@ -601,6 +690,7 @@ function render() {
   drawSunlightSource();
   context.drawImage(reflectorStandLayer, 0, 0);
   drawParabolicReflector(context, reflectorAngle);
+  drawLightRays();
   drawRotationHub(context);
   if (gameState === GAME_STATES.PLAYING) {
     drawIceMotes();
@@ -847,7 +937,10 @@ function handlePointerMove(event) {
   const bounds = canvas.getBoundingClientRect();
   const pointerX = (event.clientX - bounds.left) * width / bounds.width;
   const pointerY = (event.clientY - bounds.top) * height / bounds.height;
-  const angle = Math.atan2(pointerX - width / 2, 296 - pointerY);
+  const angle = Math.atan2(
+    pointerX - REFLECTOR_GEOMETRY.centerX,
+    REFLECTOR_GEOMETRY.vertexY - pointerY
+  );
   targetReflectorAngle = Math.max(MIN_REFLECTOR_ANGLE, Math.min(MAX_REFLECTOR_ANGLE, angle));
 }
 
