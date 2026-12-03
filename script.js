@@ -194,6 +194,119 @@ function drawSunlightMount() {
   line([[378, 128], [422, 128]], "rgba(115, 214, 233, 0.58)", 1);
 }
 
+function drawParabolicReflector(targetContext) {
+  const reflectorContext = targetContext;
+  const centerX = width / 2;
+  const rimY = 222;
+  const vertexY = 296;
+  const halfWidth = 140;
+
+  reflectorContext.save();
+  reflectorContext.lineCap = "round";
+  reflectorContext.lineJoin = "round";
+
+  reflectorContext.beginPath();
+  reflectorContext.moveTo(centerX, vertexY + 2);
+  reflectorContext.lineTo(centerX, 380);
+  reflectorContext.lineTo(centerX - 40, 389);
+  reflectorContext.moveTo(centerX, 332);
+  reflectorContext.lineTo(centerX - 45, 382);
+  reflectorContext.moveTo(centerX, 332);
+  reflectorContext.lineTo(centerX + 45, 382);
+  reflectorContext.strokeStyle = "#39758a";
+  reflectorContext.lineWidth = 10;
+  reflectorContext.stroke();
+  reflectorContext.strokeStyle = "rgba(106, 231, 247, 0.65)";
+  reflectorContext.lineWidth = 2;
+  reflectorContext.stroke();
+
+  reflectorContext.beginPath();
+  reflectorContext.moveTo(centerX - 55, 382);
+  reflectorContext.lineTo(centerX + 55, 382);
+  reflectorContext.lineTo(centerX + 68, 397);
+  reflectorContext.lineTo(centerX - 68, 397);
+  reflectorContext.closePath();
+  reflectorContext.fillStyle = "#102b3a";
+  reflectorContext.fill();
+  reflectorContext.strokeStyle = "rgba(101, 218, 237, 0.72)";
+  reflectorContext.lineWidth = 2;
+  reflectorContext.stroke();
+
+  reflectorContext.beginPath();
+  reflectorContext.moveTo(centerX - halfWidth, rimY);
+  reflectorContext.quadraticCurveTo(centerX, vertexY * 2 - rimY, centerX + halfWidth, rimY);
+  reflectorContext.lineTo(centerX - halfWidth, rimY);
+  reflectorContext.closePath();
+  const metal = reflectorContext.createLinearGradient(centerX - halfWidth, rimY, centerX + halfWidth, vertexY);
+  metal.addColorStop(0, "#83dce9");
+  metal.addColorStop(0.18, "#315d70");
+  metal.addColorStop(0.48, "#a9e3e7");
+  metal.addColorStop(0.72, "#31596c");
+  metal.addColorStop(1, "#8bdde8");
+  reflectorContext.fillStyle = metal;
+  reflectorContext.fill();
+
+  reflectorContext.save();
+  reflectorContext.beginPath();
+  reflectorContext.moveTo(centerX - halfWidth, rimY);
+  reflectorContext.quadraticCurveTo(centerX, vertexY * 2 - rimY, centerX + halfWidth, rimY);
+  reflectorContext.lineTo(centerX - halfWidth, rimY);
+  reflectorContext.closePath();
+  reflectorContext.clip();
+  const sheen = reflectorContext.createLinearGradient(0, rimY, 0, vertexY);
+  sheen.addColorStop(0, "rgba(207, 250, 255, 0.5)");
+  sheen.addColorStop(0.42, "rgba(113, 207, 224, 0.08)");
+  sheen.addColorStop(1, "rgba(5, 28, 43, 0.55)");
+  reflectorContext.fillStyle = sheen;
+  reflectorContext.fillRect(centerX - halfWidth, rimY, halfWidth * 2, vertexY - rimY);
+  reflectorContext.restore();
+
+  for (let rib = -2; rib <= 2; rib += 1) {
+    const offset = rib * 48;
+    const ribY = vertexY - (offset / halfWidth) ** 2 * (vertexY - rimY);
+    reflectorContext.beginPath();
+    reflectorContext.moveTo(centerX + offset, ribY);
+    reflectorContext.lineTo(centerX, vertexY);
+    reflectorContext.strokeStyle = "rgba(215, 250, 255, 0.28)";
+    reflectorContext.lineWidth = 1;
+    reflectorContext.stroke();
+  }
+
+  reflectorContext.save();
+  reflectorContext.shadowColor = "#34d8f3";
+  reflectorContext.shadowBlur = 16;
+  reflectorContext.beginPath();
+  reflectorContext.moveTo(centerX - halfWidth, rimY);
+  reflectorContext.quadraticCurveTo(centerX, vertexY * 2 - rimY, centerX + halfWidth, rimY);
+  reflectorContext.strokeStyle = "#6be9fa";
+  reflectorContext.lineWidth = 4;
+  reflectorContext.stroke();
+  reflectorContext.restore();
+
+  reflectorContext.beginPath();
+  reflectorContext.moveTo(centerX - halfWidth, rimY);
+  reflectorContext.lineTo(centerX + halfWidth, rimY);
+  reflectorContext.strokeStyle = "rgba(190, 248, 255, 0.9)";
+  reflectorContext.lineWidth = 2;
+  reflectorContext.stroke();
+
+  reflectorContext.beginPath();
+  reflectorContext.arc(centerX, vertexY, 13, 0, Math.PI * 2);
+  reflectorContext.fillStyle = "#102e40";
+  reflectorContext.fill();
+  reflectorContext.strokeStyle = "#83f1ff";
+  reflectorContext.lineWidth = 2;
+  reflectorContext.stroke();
+  reflectorContext.beginPath();
+  reflectorContext.arc(centerX, vertexY, 5, 0, Math.PI * 2);
+  reflectorContext.fillStyle = "#e3fcff";
+  reflectorContext.shadowColor = "#39dff6";
+  reflectorContext.shadowBlur = 12;
+  reflectorContext.fill();
+  reflectorContext.shadowBlur = 0;
+  reflectorContext.restore();
+}
+
 function drawEnvironment() {
 const backdrop = context.createLinearGradient(0, 0, 0, height);
 backdrop.addColorStop(0, "#0c2232");
@@ -314,6 +427,11 @@ environmentLayer.height = height;
 const environmentContext = environmentLayer.getContext("2d");
 drawEnvironment();
 environmentContext.drawImage(canvas, 0, 0);
+
+const reflectorLayer = document.createElement("canvas");
+reflectorLayer.width = width;
+reflectorLayer.height = height;
+drawParabolicReflector(reflectorLayer.getContext("2d"));
 
 const GAME_STATES = Object.freeze({
   MENU: "menu",
@@ -440,6 +558,7 @@ function render() {
   context.clearRect(0, 0, width, height);
   context.drawImage(environmentLayer, 0, 0);
   drawSunlightSource();
+  context.drawImage(reflectorLayer, 0, 0);
   if (gameState === GAME_STATES.PLAYING) {
     drawIceMotes();
   }
