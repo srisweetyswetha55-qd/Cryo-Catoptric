@@ -131,7 +131,7 @@ h1 {
 
 .game-frame {
   position: relative;
-  padding: clamp(5px, 1vw, 9px);
+  padding: clamp(5px, 1vw, 9px); 
   border: 1px solid rgba(75, 224, 248, 0.85);
   background: rgba(5, 17, 26, 0.88);
   box-shadow:
