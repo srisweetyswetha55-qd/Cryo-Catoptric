@@ -178,6 +178,22 @@ function drawConsole(x, y, scale) {
   context.restore();
 }
 
+function drawSunlightMount() {
+  line([[368, 106], [344, 106], [334, 115]], "rgba(113, 207, 226, 0.55)", 2);
+  line([[432, 106], [456, 106], [466, 115]], "rgba(113, 207, 226, 0.55)", 2);
+  polygon(
+    [[381, 91], [419, 91], [434, 103], [434, 117], [419, 129], [381, 129], [366, 117], [366, 103]],
+    "#102b3a",
+    "rgba(119, 222, 239, 0.72)"
+  );
+  context.beginPath();
+  context.ellipse(400, 110, 26, 12, 0, 0, Math.PI * 2);
+  context.strokeStyle = "rgba(103, 207, 229, 0.66)";
+  context.lineWidth = 1.5;
+  context.stroke();
+  line([[378, 128], [422, 128]], "rgba(115, 214, 233, 0.58)", 1);
+}
+
 function drawEnvironment() {
 const backdrop = context.createLinearGradient(0, 0, 0, height);
 backdrop.addColorStop(0, "#0c2232");
@@ -216,6 +232,7 @@ for (let panelX = 184; panelX < 640; panelX += 76) {
   line([[panelX, 83], [panelX + (panelX - 400) * 0.12, 311]], "rgba(107, 197, 219, 0.12)", 1);
 }
 line([[160, 111], [640, 111]], "rgba(72, 177, 205, 0.22)", 1);
+drawSunlightMount();
 line([[126, 300], [674, 300]], "rgba(64, 194, 222, 0.32)", 2);
 
 const hatch = context.createLinearGradient(0, 132, 0, 296);
@@ -380,9 +397,49 @@ function drawIceMotes() {
   context.restore();
 }
 
+function drawSunlightSource() {
+  const pulse = 0.91 + Math.sin(animationTime * 1.6) * 0.09;
+  const beam = context.createLinearGradient(0, 120, 0, 350);
+  beam.addColorStop(0, `rgba(255, 232, 183, ${0.19 * pulse})`);
+  beam.addColorStop(0.48, `rgba(255, 226, 177, ${0.07 * pulse})`);
+  beam.addColorStop(1, "rgba(255, 226, 177, 0)");
+  polygon([[385, 120], [415, 120], [525, 339], [275, 339]], beam);
+
+  const haloRadius = 82 + pulse * 8;
+  const halo = context.createRadialGradient(400, 110, 3, 400, 110, haloRadius);
+  halo.addColorStop(0, `rgba(255, 250, 230, ${0.44 * pulse})`);
+  halo.addColorStop(0.16, `rgba(255, 225, 169, ${0.2 * pulse})`);
+  halo.addColorStop(0.5, `rgba(123, 219, 236, ${0.08 * pulse})`);
+  halo.addColorStop(1, "rgba(123, 219, 236, 0)");
+  context.fillStyle = halo;
+  context.fillRect(400 - haloRadius, 110 - haloRadius, haloRadius * 2, haloRadius * 2);
+
+  const reflection = context.createRadialGradient(400, 337, 2, 400, 337, 98);
+  reflection.addColorStop(0, `rgba(255, 235, 190, ${0.19 * pulse})`);
+  reflection.addColorStop(1, "rgba(255, 235, 190, 0)");
+  context.fillStyle = reflection;
+  context.fillRect(302, 320, 196, 34);
+
+  context.save();
+  context.shadowColor = "#fff0bc";
+  context.shadowBlur = 20 + pulse * 8;
+  context.fillStyle = "#fff9e8";
+  context.beginPath();
+  context.arc(400, 110, 6 + pulse, 0, Math.PI * 2);
+  context.fill();
+  context.shadowBlur = 0;
+  context.strokeStyle = `rgba(255, 244, 211, ${0.72 * pulse})`;
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.arc(400, 110, 13 + pulse * 2, 0, Math.PI * 2);
+  context.stroke();
+  context.restore();
+}
+
 function render() {
   context.clearRect(0, 0, width, height);
   context.drawImage(environmentLayer, 0, 0);
+  drawSunlightSource();
   if (gameState === GAME_STATES.PLAYING) {
     drawIceMotes();
   }
