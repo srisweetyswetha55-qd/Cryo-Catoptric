@@ -649,6 +649,7 @@ let currentLevel = 1;
 let animationFrameId = null;
 let previousFrameTime = null;
 let animationTime = 0;
+let lastCollisionAnnouncement = null;
 let apertureWidth = APERTURE_GEOMETRY.defaultWidth;
 let apertureAngle = 0;
 let targetApertureAngle = 0;
@@ -1556,6 +1557,13 @@ function calculateLightPath() {
   const primaryTarget = centralPath.segments[1]
     ? centralPath.segments[1].end
     : centralPath.segments[0].end;
+  const obstacleHits = paths.flatMap((path) => path.obstacleHits);
+  const obstacleWarnings = [...new Set(paths.flatMap((path) => path.obstacleWarnings))];
+  const blockingHazards = [...new Set(obstacleHits.map((hit) => hit.id))];
+  const warningHazards = obstacleWarnings;
+  const containsFrostFracture = (hazards) => hazards.some((id) =>
+    frostFractures.some((fracture) => fracture.id === id)
+  );
 
   return {
     sourceX: source.x,
@@ -1574,8 +1582,19 @@ function calculateLightPath() {
     finalRay: centralPath.finalRay,
     aperturePassedPaths: paths.filter((path) => path.aperturePassed).length,
     shutterPassedPaths: paths.filter((path) => path.shutterPassed).length,
-    obstacleHits: paths.flatMap((path) => path.obstacleHits),
-    obstacleWarnings: [...new Set(paths.flatMap((path) => path.obstacleWarnings))],
+    obstacleHits,
+    obstacleWarnings,
+    collisionState: {
+      status: obstacleHits.length > 0
+        ? "blocked"
+        : warningHazards.length > 0
+          ? "warning"
+          : "clear",
+      blockedRays: obstacleHits.length,
+      blockingHazards,
+      warningHazards,
+      frostFractureBlocked: containsFrostFracture(blockingHazards),
+    },
   };
 }
 
@@ -1816,6 +1835,8 @@ function render() {
   drawApertureStatus();
   drawShutterStatus();
   drawObjectiveStatus();
+  drawCollisionStatus();
+  updateCollisionAnnouncement();
 }
 
 function drawReflectorAngle() {
@@ -1894,6 +1915,53 @@ function drawObjectiveStatus() {
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(`OBJECTIVE  ${activeCount} / ${receivers.length} RECEIVERS`, 28, 164);
+}
+
+function drawCollisionStatus() {
+  const { status, blockedRays, frostFractureBlocked } = currentLightPath.collisionState;
+  const warningColor = status === "blocked"
+    ? "#ffc17a"
+    : status === "warning"
+      ? "#7bf0ff"
+      : "#b9ffef";
+  const message = status === "blocked"
+    ? `${frostFractureBlocked ? "FRACTURE" : "ICE HAZARD"} BLOCKED ${blockedRays} RAY${blockedRays === 1 ? "" : "S"}`
+    : status === "warning"
+      ? "WARNING  HAZARD NEAR LIGHT PATH"
+      : "LIGHT PATH CLEAR";
+
+  context.fillStyle = "rgba(4, 17, 26, 0.84)";
+  context.fillRect(18, 180, 250, 22);
+  context.strokeStyle = warningColor;
+  context.strokeRect(18, 180, 250, 22);
+  context.font = "700 9px Segoe UI, Arial, sans-serif";
+  context.fillStyle = warningColor;
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText(message, 28, 191);
+}
+
+function updateCollisionAnnouncement() {
+  if (gameState !== GAME_STATES.PLAYING) {
+    return;
+  }
+
+  const { status, blockedRays, frostFractureBlocked } = currentLightPath.collisionState;
+  const announcement = status === "blocked"
+    ? `blocked:${frostFractureBlocked ? "fracture" : "hazard"}`
+    : "clear";
+  if (announcement === lastCollisionAnnouncement) {
+    return;
+  }
+
+  lastCollisionAnnouncement = announcement;
+  if (status === "blocked") {
+    const source = frostFractureBlocked ? "Frost fracture" : "Ice hazard";
+    const rayLabel = blockedRays === 1 ? "light ray" : "light rays";
+    canvasStatus.textContent = `${source} blocked ${blockedRays} ${rayLabel}. ${STATE_MESSAGES[gameState]}`;
+  } else {
+    canvasStatus.textContent = `Light path clear. ${STATE_MESSAGES[gameState]}`;
+  }
 }
 
 function runGameLoop(timestamp) {
@@ -2039,6 +2107,7 @@ function startGame() {
   if (![GAME_STATES.MENU, GAME_STATES.VICTORY, GAME_STATES.GAME_OVER].includes(gameState)) {
     throw new Error(`Cannot start a new game from "${gameState}".`);
   }
+  lastCollisionAnnouncement = null;
   currentLevel = 1;
   apertureWidth = APERTURE_GEOMETRY.defaultWidth;
   apertureAngle = 0;
@@ -2323,6 +2392,11 @@ window.CryoCatoptricGame = Object.freeze({
     blockingRays: currentLightPath.obstacleHits.filter((hit) => hit.id === fracture.id).length,
     warning: currentLightPath.obstacleWarnings.includes(fracture.id),
   })),
+  getCollisionState: () => ({
+    ...currentLightPath.collisionState,
+    blockingHazards: [...currentLightPath.collisionState.blockingHazards],
+    warningHazards: [...currentLightPath.collisionState.warningHazards],
+  }),
   getReflectorAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.angle,
   getReflectorTargetAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.targetAngle,
   getApertureState: () => ({
