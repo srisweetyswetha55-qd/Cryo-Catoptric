@@ -32,7 +32,12 @@ const levelTwoCompletion = document.getElementById("level-two-completion");
 const levelCompletionPanel = document.getElementById("level-completion");
 const levelCompletionMessage = document.getElementById("level-completion-message");
 const continueLevelTwoButton = document.getElementById("continue-to-level-two");
+const levelMenu = document.getElementById("level-menu");
+const levelMenuStatus = document.getElementById("level-menu-status");
+const startLevelOneButton = document.getElementById("start-level-one");
+const startLevelTwoButton = document.getElementById("start-level-two");
 const PROGRESS_STORAGE_KEY = "cryo-catoptric-unlocked-level";
+const MAX_LEVEL = 2;
 const LEVEL_ONE_TUTORIAL_STEPS = Object.freeze([
   Object.freeze({
     title: "Move and select",
@@ -859,19 +864,22 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 });
 
 const STATE_MESSAGES = Object.freeze({
-  [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
+  [GAME_STATES.MENU]: "Main menu. Level 1 selected. Press Enter or Space to start.",
   [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Red, amber, and cyan barriers cycle every four seconds; active barriers block light. Ice hazards and moving frost fractures also block beams and glow when a ray is nearby. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
-  [GAME_STATES.LEVEL_TRANSITION]: "Level complete. Press Enter or Space to continue.",
+  [GAME_STATES.LEVEL_TRANSITION]: "Level complete. Press Enter or Space to continue, or M for the main menu.",
 });
 
 function getStateMessage(state = gameState) {
+  if (state === GAME_STATES.MENU) {
+    return "Main menu. Level 1 selected. Press Enter or Space to start.";
+  }
   if (state === GAME_STATES.PLAYING && currentLevel === 1) {
     return "Level 1 tutorial: direct the sunlight through both reflectors to Solar 01. Use A/D and left/right to aim; press Escape to pause.";
   }
-  if (state === GAME_STATES.PLAYING && currentLevel > 1) {
+  if (state === GAME_STATES.PLAYING && currentLevel === 2) {
     return `Level ${currentLevel}: each ray passing the shutter consumes extra energy; reaching zero ends the run. ${STATE_MESSAGES[state]}`;
   }
   return STATE_MESSAGES[state];
@@ -987,30 +995,70 @@ const receivers = [
   },
 ];
 const LEVEL_ONE_RECEIVERS = Object.freeze([receivers[0]]);
+const LEVEL_CONFIGURATIONS = Object.freeze({
+  1: Object.freeze({
+    name: "Tutorial Room",
+    sources: LEVEL_ONE_SOURCES,
+    receivers: LEVEL_ONE_RECEIVERS,
+    hazards: LEVEL_ONE_HAZARDS,
+    iceObstacles: LEVEL_ONE_HAZARDS,
+    frostFractures: EMPTY_LAYOUT,
+    colourBarriers: EMPTY_LAYOUT,
+    energyManagement: false,
+    apertureWidth: APERTURE_GEOMETRY.maxWidth,
+    shutterOpening: SHUTTER_GEOMETRY.maxOpening,
+  }),
+  2: Object.freeze({
+    name: "Advanced Cryogenic Vault",
+    sources: SUNLIGHT_SOURCES,
+    receivers,
+    hazards: ICE_HAZARDS,
+    iceObstacles: ICE_OBSTACLES,
+    frostFractures,
+    colourBarriers,
+    energyManagement: true,
+    apertureWidth: APERTURE_GEOMETRY.defaultWidth,
+    shutterOpening: SHUTTER_GEOMETRY.defaultOpening,
+  }),
+});
 let currentLightPath = calculateLightPath();
 
+function getCurrentLevelConfiguration() {
+  return LEVEL_CONFIGURATIONS[currentLevel];
+}
+
 function getActiveLightSources() {
-  return currentLevel === 1 ? LEVEL_ONE_SOURCES : SUNLIGHT_SOURCES;
+  return getCurrentLevelConfiguration().sources;
 }
 
 function getActiveReceivers() {
-  return currentLevel === 1 ? LEVEL_ONE_RECEIVERS : receivers;
+  return getCurrentLevelConfiguration().receivers;
 }
 
 function getActiveHazards() {
-  return currentLevel === 1 ? LEVEL_ONE_HAZARDS : ICE_HAZARDS;
+  return getCurrentLevelConfiguration().hazards;
 }
 
 function getActiveIceObstacles() {
-  return currentLevel === 1 ? LEVEL_ONE_HAZARDS : ICE_OBSTACLES;
+  return getCurrentLevelConfiguration().iceObstacles;
 }
 
 function getActiveFrostFractures() {
-  return currentLevel === 1 ? EMPTY_LAYOUT : frostFractures;
+  return getCurrentLevelConfiguration().frostFractures;
 }
 
 function getActiveColourBarriers() {
-  return currentLevel === 1 ? EMPTY_LAYOUT : colourBarriers;
+  return getCurrentLevelConfiguration().colourBarriers;
+}
+
+function renderLevelMenu() {
+  levelMenu.hidden = gameState !== GAME_STATES.MENU;
+  const levelTwoUnlocked = highestUnlockedLevel >= 2;
+  startLevelTwoButton.disabled = !levelTwoUnlocked;
+  startLevelTwoButton.textContent = levelTwoUnlocked ? "Start Level 2" : "Level 2 locked";
+  levelMenuStatus.textContent = levelTwoUnlocked
+    ? "Level 2 unlocked. Choose either level; Enter or Space starts Level 1."
+    : "Level 1 selected. Level 2: Advanced Cryogenic Vault unlocks after completing Level 1.";
 }
 
 function renderLevelOneObjectives() {
@@ -1128,21 +1176,21 @@ function loadSavedLevelProgress() {
     if (!Number.isSafeInteger(unlockedLevel) || unlockedLevel < 1) {
       throw new RangeError("Saved unlocked level must be a positive safe integer.");
     }
-    highestUnlockedLevel = unlockedLevel;
+    highestUnlockedLevel = Math.min(unlockedLevel, MAX_LEVEL);
   } catch (error) {
     reportLevelProgressError("load", error);
   }
 }
 
 function saveUnlockedLevel(level) {
-  if (!Number.isSafeInteger(level) || level < 1) {
-    throw new RangeError("Unlocked level must be a positive safe integer.");
+  if (!Number.isSafeInteger(level) || level < 1 || level > MAX_LEVEL) {
+    throw new RangeError(`Unlocked level must be between 1 and ${MAX_LEVEL}.`);
   }
 
   const unlockedLevel = Math.max(highestUnlockedLevel, level);
+  highestUnlockedLevel = unlockedLevel;
   try {
     window.localStorage.setItem(PROGRESS_STORAGE_KEY, String(unlockedLevel));
-    highestUnlockedLevel = unlockedLevel;
     levelProgressPersistenceError = false;
     return true;
   } catch (error) {
@@ -1201,7 +1249,7 @@ function updateLevelOneObjectives(path) {
 }
 
 function updateLevelTwoObjectives(path) {
-  if (currentLevel === 1 || gameState !== GAME_STATES.PLAYING) {
+  if (currentLevel !== 2 || gameState !== GAME_STATES.PLAYING) {
     return;
   }
 
@@ -1331,13 +1379,13 @@ function updateEnergy(deltaTime) {
     }
   }
 
-  if (energy <= 0 && currentLevel > 1 && gameState === GAME_STATES.PLAYING) {
+  if (energy <= 0 && currentLevel === 2 && gameState === GAME_STATES.PLAYING) {
     endGame();
   }
 }
 
 function getEnergyDrainRate() {
-  if (currentLevel === 1) {
+  if (!getCurrentLevelConfiguration().energyManagement) {
     return ENERGY_DRAIN_RATE;
   }
 
@@ -1356,7 +1404,7 @@ function updateFrostFractures() {
 }
 
 function updateColourBarrierCycle(deltaTime) {
-  if (currentLevel === 1) {
+  if (!getCurrentLevelConfiguration().energyManagement) {
     return;
   }
 
@@ -3105,7 +3153,7 @@ function drawStateOverlay() {
     context.fillStyle = "#b5f5ff";
     context.textAlign = "left";
     context.textBaseline = "middle";
-    context.fillText(`SECTOR ${String(currentLevel).padStart(2, "0")}`, 30, 32);
+    context.fillText(`LEVEL ${String(currentLevel).padStart(2, "0")}`, 30, 32);
     context.textAlign = "right";
     context.fillStyle = "rgba(198, 239, 247, 0.76)";
     context.font = "600 8px Segoe UI, Arial, sans-serif";
@@ -3138,27 +3186,27 @@ function drawStateOverlay() {
     [GAME_STATES.MENU]: {
       title: "CRYO CATOPTRIC",
       subtitle: "CRYOGENIC VAULT // SYSTEMS READY",
-      controls: "ENTER  /  SPACE     BEGIN",
+      controls: "ENTER  /  SPACE     START LEVEL 1",
     },
     [GAME_STATES.PAUSED]: {
       title: "SYSTEM PAUSED",
-      subtitle: `SECTOR ${String(currentLevel).padStart(2, "0")}  //  ALL SYSTEMS ON HOLD`,
+      subtitle: `LEVEL ${String(currentLevel).padStart(2, "0")}  //  ${getCurrentLevelConfiguration().name.toUpperCase()}`,
       controls: "ENTER / SPACE  RESUME     •     M  MAIN MENU",
     },
     [GAME_STATES.VICTORY]: {
       title: "VAULT SECURED",
-      subtitle: "ALL CRYOGENIC SECTORS COMPLETE",
+      subtitle: `LEVEL ${String(currentLevel).padStart(2, "0")}  //  ALL CRYOGENIC SECTORS COMPLETE`,
       controls: "R  PLAY AGAIN     •     M  MAIN MENU",
     },
     [GAME_STATES.GAME_OVER]: {
       title: "CRYO FAILURE",
-      subtitle: "LIFE SUPPORT SYSTEMS OFFLINE",
+      subtitle: `LEVEL ${String(currentLevel).padStart(2, "0")}  //  LIFE SUPPORT SYSTEMS OFFLINE`,
       controls: "R  RETRY     •     M  MAIN MENU",
     },
     [GAME_STATES.LEVEL_TRANSITION]: {
-      title: "SECTOR CLEARED",
-      subtitle: `LEVEL ${String(currentLevel).padStart(2, "0")}  //  VAULT STABLE`,
-      controls: "ENTER  /  SPACE     NEXT SECTOR",
+      title: "LEVEL COMPLETE",
+      subtitle: `LEVEL ${String(currentLevel).padStart(2, "0")}  //  ${getCurrentLevelConfiguration().name.toUpperCase()}`,
+      controls: "ENTER / SPACE  NEXT LEVEL     •     M  MAIN MENU",
     },
   };
   const overlay = overlays[gameState];
@@ -3185,40 +3233,42 @@ function setGameState(nextState) {
   renderLevelOneObjectives();
   renderLevelTwoObjectives();
   renderLevelCompletion();
+  renderLevelMenu();
   render();
   if (gameState === GAME_STATES.PLAYING) {
     startGameLoop();
   }
 }
 
-function startGame() {
+function startGame(level = 1) {
   if (![GAME_STATES.MENU, GAME_STATES.VICTORY, GAME_STATES.GAME_OVER].includes(gameState)) {
     throw new Error(`Cannot start a new game from "${gameState}".`);
   }
-  currentLevel = highestUnlockedLevel;
+  if (!Number.isSafeInteger(level) || level < 1 || level > highestUnlockedLevel) {
+    throw new RangeError(`Level ${level} is not unlocked.`);
+  }
+  currentLevel = level;
+  const levelConfiguration = getCurrentLevelConfiguration();
   resetLevelOneObjectives();
   resetLevelTwoObjectiveTracking();
   lastCollisionAnnouncement = null;
   activeBarrierPhaseIndex = 0;
   barrierPhaseElapsed = 0;
   colourBarriers.forEach((barrier, index) => {
-    barrier.targetActive = currentLevel > 1 && index === activeBarrierPhaseIndex;
+    barrier.targetActive = levelConfiguration.energyManagement
+      && index === activeBarrierPhaseIndex;
     barrier.activation = Number(barrier.targetActive);
     barrier.active = barrier.targetActive;
   });
   energy = ENERGY_CAPACITY;
   totalEnergyConsumed = 0;
   lastEnergyWarning = "normal";
-  apertureWidth = currentLevel === 1
-    ? APERTURE_GEOMETRY.maxWidth
-    : APERTURE_GEOMETRY.defaultWidth;
+  apertureWidth = levelConfiguration.apertureWidth;
   apertureAngle = 0;
   targetApertureAngle = 0;
   apertureRotationInput.left = false;
   apertureRotationInput.right = false;
-  shutterOpening = currentLevel === 1
-    ? SHUTTER_GEOMETRY.maxOpening
-    : SHUTTER_GEOMETRY.defaultOpening;
+  shutterOpening = levelConfiguration.shutterOpening;
   targetShutterOpening = shutterOpening;
   selectedReflectorIndex = 0;
   for (const reflector of reflectors) {
@@ -3237,6 +3287,7 @@ function startGame() {
     receiver.activationTime = 0;
   }
   currentLightPath = calculateLightPath();
+  canvas.focus();
   setGameState(GAME_STATES.PLAYING);
   if (currentLevel === 1) {
     openLevelOneTutorial();
@@ -3255,6 +3306,10 @@ function completeLevel() {
   if (gameState !== GAME_STATES.PLAYING) {
     throw new Error(`Cannot complete a level from "${gameState}".`);
   }
+  if (currentLevel === MAX_LEVEL) {
+    winGame();
+    return;
+  }
   saveUnlockedLevel(currentLevel + 1);
   setGameState(GAME_STATES.LEVEL_TRANSITION);
   if (currentLevel === 1) {
@@ -3263,10 +3318,12 @@ function completeLevel() {
 }
 
 function advanceLevel() {
-  if (gameState !== GAME_STATES.LEVEL_TRANSITION) {
+  if (gameState !== GAME_STATES.LEVEL_TRANSITION || currentLevel !== 1
+    || highestUnlockedLevel < 2) {
     throw new Error(`Cannot advance to the next level from "${gameState}".`);
   }
-  currentLevel += 1;
+  currentLevel = 2;
+  const levelConfiguration = getCurrentLevelConfiguration();
   resetLevelTwoObjectiveTracking();
   activeBarrierPhaseIndex = 0;
   barrierPhaseElapsed = 0;
@@ -3278,11 +3335,11 @@ function advanceLevel() {
     barrier.activation = Number(barrier.targetActive);
     barrier.active = barrier.targetActive;
   });
-  apertureWidth = APERTURE_GEOMETRY.defaultWidth;
+  apertureWidth = levelConfiguration.apertureWidth;
   apertureAngle = 0;
   targetApertureAngle = 0;
-  shutterOpening = SHUTTER_GEOMETRY.defaultOpening;
-  targetShutterOpening = SHUTTER_GEOMETRY.defaultOpening;
+  shutterOpening = levelConfiguration.shutterOpening;
+  targetShutterOpening = shutterOpening;
   selectedReflectorIndex = 0;
   for (const reflector of reflectors) {
     reflector.angle = 0;
@@ -3299,6 +3356,7 @@ function advanceLevel() {
   }
   currentLightPath = calculateLightPath();
   lastCollisionAnnouncement = null;
+  canvas.focus();
   setGameState(GAME_STATES.PLAYING);
 }
 
@@ -3312,6 +3370,7 @@ function endGame() {
 
 function returnToMenu() {
   setGameState(GAME_STATES.MENU);
+  startLevelOneButton.focus();
 }
 
 function adjustAperture(direction) {
@@ -3383,6 +3442,9 @@ function handleKeyDown(event) {
   if (event.target === continueLevelTwoButton && (key === "enter" || key === " ")) {
     return;
   }
+  if (event.target === startLevelOneButton || event.target === startLevelTwoButton) {
+    return;
+  }
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
   const frostValveControl = currentLevel === 1 ? null : FROST_VALVE_ROTATION_KEYS[key];
   const apertureRotationDirection = APERTURE_ROTATION_KEYS[key];
@@ -3425,9 +3487,11 @@ function handleKeyDown(event) {
     }
   } else if (gameState === GAME_STATES.LEVEL_TRANSITION && (key === "enter" || key === " ")) {
     advanceLevel();
+  } else if (gameState === GAME_STATES.LEVEL_TRANSITION && key === "m") {
+    returnToMenu();
   } else if (gameState === GAME_STATES.VICTORY || gameState === GAME_STATES.GAME_OVER) {
     if (key === "r") {
-      startGame();
+      startGame(currentLevel);
     } else if (key === "m") {
       returnToMenu();
     }
@@ -3509,6 +3573,8 @@ window.addEventListener("keyup", handleKeyUp);
 tutorialNextButton.addEventListener("click", advanceTutorial);
 tutorialBackButton.addEventListener("click", goBackTutorial);
 tutorialSkipButton.addEventListener("click", closeLevelOneTutorial);
+startLevelOneButton.addEventListener("click", () => startGame(1));
+startLevelTwoButton.addEventListener("click", () => startGame(2));
 continueLevelTwoButton.addEventListener("click", advanceLevel);
 tutorialDialog.addEventListener("cancel", (event) => {
   event.preventDefault();
@@ -3521,6 +3587,11 @@ window.CryoCatoptricGame = Object.freeze({
   states: GAME_STATES,
   getState: () => gameState,
   getLevel: () => currentLevel,
+  getProgressState: () => ({
+    currentLevel,
+    highestUnlockedLevel,
+    persistenceError: levelProgressPersistenceError,
+  }),
   getEnergyState: () => ({
     current: energy,
     capacity: ENERGY_CAPACITY,
@@ -3650,4 +3721,5 @@ canvas.dataset.state = gameState;
 setCanvasStatus(levelProgressPersistenceError
   ? `Saved level progress could not be loaded. ${getStateMessage()}`
   : getStateMessage());
+renderLevelMenu();
 render();

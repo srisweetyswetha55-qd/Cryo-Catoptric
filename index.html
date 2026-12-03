@@ -25,6 +25,28 @@
           Your browser does not support HTML5 Canvas.
         </canvas>
       </section>
+      <nav class="level-menu" id="level-menu" aria-label="Level selection" hidden>
+        <p class="level-menu-status" id="level-menu-status" role="status" aria-live="polite">
+          Level 1 selected. Level 2 is locked until Level 1 is complete.
+        </p>
+        <div class="level-menu-actions">
+          <button
+            class="tutorial-button tutorial-button-primary"
+            id="start-level-one"
+            type="button"
+          >
+            Start Level 1
+          </button>
+          <button
+            class="tutorial-button tutorial-button-secondary"
+            id="start-level-two"
+            type="button"
+            disabled
+          >
+            Level 2 locked
+          </button>
+        </div>
+      </nav>
       <section
         class="level-objectives"
         id="level-one-objectives"
