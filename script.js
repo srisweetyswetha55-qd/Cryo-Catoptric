@@ -79,7 +79,7 @@ const SUNLIGHT_SOURCES = Object.freeze([
     haloScale: 0.5,
   }),
 ]);
-const TOTAL_LIGHT_RAY_COUNT = LIGHT_RAY_OFFSETS.length * SUNLIGHT_SOURCES.length;
+const LEVEL_ONE_SOURCES = Object.freeze([SUNLIGHT_SOURCES[0]]);
 const APERTURE_GEOMETRY = Object.freeze({
   centerX: width / 2,
   y: 190,
@@ -172,6 +172,8 @@ const frostFractures = FROST_FRACTURE_LAYOUT.map((layout) => ({
   baseY: layout.y,
 }));
 const ICE_HAZARDS = Object.freeze([...ICE_OBSTACLES, ...frostFractures]);
+const LEVEL_ONE_HAZARDS = Object.freeze([ICE_OBSTACLES[0]]);
+const EMPTY_LAYOUT = Object.freeze([]);
 const COLOUR_BARRIER_LAYOUT = Object.freeze([
   Object.freeze({
     id: "barrier-red",
@@ -704,6 +706,13 @@ const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.LEVEL_TRANSITION]: "Level complete. Press Enter or Space to continue.",
 });
 
+function getStateMessage(state = gameState) {
+  if (state === GAME_STATES.PLAYING && currentLevel === 1) {
+    return "Level 1 tutorial: direct the sunlight through both reflectors to Solar 01. Use A/D and left/right to aim; press Escape to pause.";
+  }
+  return STATE_MESSAGES[state];
+}
+
 const canvasStatus = document.getElementById("game-status");
 let gameState = GAME_STATES.MENU;
 let currentLevel = 1;
@@ -761,7 +770,32 @@ const receivers = [
     activationTime: 0,
   },
 ];
+const LEVEL_ONE_RECEIVERS = Object.freeze([receivers[0]]);
 let currentLightPath = calculateLightPath();
+
+function getActiveLightSources() {
+  return currentLevel === 1 ? LEVEL_ONE_SOURCES : SUNLIGHT_SOURCES;
+}
+
+function getActiveReceivers() {
+  return currentLevel === 1 ? LEVEL_ONE_RECEIVERS : receivers;
+}
+
+function getActiveHazards() {
+  return currentLevel === 1 ? LEVEL_ONE_HAZARDS : ICE_HAZARDS;
+}
+
+function getActiveIceObstacles() {
+  return currentLevel === 1 ? LEVEL_ONE_HAZARDS : ICE_OBSTACLES;
+}
+
+function getActiveFrostFractures() {
+  return currentLevel === 1 ? EMPTY_LAYOUT : frostFractures;
+}
+
+function getActiveColourBarriers() {
+  return currentLevel === 1 ? EMPTY_LAYOUT : colourBarriers;
+}
 
 const iceMotes = Array.from({ length: 22 }, (_, index) => ({
   x: (index * 137 + 59) % width,
@@ -859,12 +893,12 @@ function updateEnergy(deltaTime) {
 
   lastEnergyWarning = warning;
   if (warning !== "normal") {
-    setCanvasStatus(STATE_MESSAGES[gameState]);
+    setCanvasStatus(getStateMessage());
   }
 }
 
 function updateFrostFractures() {
-  for (const fracture of frostFractures) {
+  for (const fracture of getActiveFrostFractures()) {
     const movementPhase = animationTime * fracture.speed + fracture.phase;
     fracture.x = fracture.baseX + Math.sin(movementPhase) * fracture.travelX;
     fracture.y = fracture.baseY + Math.cos(movementPhase * 0.78) * fracture.travelY;
@@ -872,6 +906,10 @@ function updateFrostFractures() {
 }
 
 function updateColourBarrierCycle(deltaTime) {
+  if (currentLevel === 1) {
+    return;
+  }
+
   barrierPhaseElapsed += deltaTime;
   while (barrierPhaseElapsed >= COLOUR_BARRIER_PHASE_DURATION) {
     barrierPhaseElapsed -= COLOUR_BARRIER_PHASE_DURATION;
@@ -1028,6 +1066,10 @@ function isFrostValveFlowing(valve) {
 }
 
 function drawFrostValves() {
+  if (currentLevel === 1) {
+    return;
+  }
+
   for (const valve of frostValves) {
     const reflector = reflectors.find(
       (candidate) => candidate.id === valve.reflectorId
@@ -1129,7 +1171,7 @@ function drawIceHazards() {
   }
   const warningIds = new Set(currentLightPath.obstacleWarnings);
 
-  for (const hazard of ICE_HAZARDS) {
+  for (const hazard of getActiveHazards()) {
     const collisionCount = collisionCounts.get(hazard.id) ?? 0;
     const warningActive = collisionCount > 0 || warningIds.has(hazard.id);
     const isFracture = frostFractures.includes(hazard);
@@ -1226,7 +1268,7 @@ function drawIceHazards() {
 }
 
 function drawColourBarriers() {
-  for (const barrier of colourBarriers) {
+  for (const barrier of getActiveColourBarriers()) {
     const { centerX, y, width, color, active, activation } = barrier;
     const left = centerX - width / 2;
     const fieldTop = y - 7;
@@ -1548,7 +1590,7 @@ function findNearestObstacleCollision(start, end) {
   }
 
   let nearestCollision = null;
-  for (const obstacle of ICE_HAZARDS) {
+  for (const obstacle of getActiveHazards()) {
     const offsetX = start.x - obstacle.x;
     const offsetY = start.y - obstacle.y;
     const constant = offsetX * offsetX + offsetY * offsetY - obstacle.radius ** 2;
@@ -1578,7 +1620,7 @@ function findNearestObstacleCollision(start, end) {
     }
   }
 
-  for (const barrier of colourBarriers) {
+  for (const barrier of getActiveColourBarriers()) {
     if (!barrier.active) {
       continue;
     }
@@ -1600,7 +1642,7 @@ function findNearestObstacleCollision(start, end) {
 }
 
 function collectObstacleWarnings(start, end, warnings) {
-  for (const obstacle of ICE_HAZARDS) {
+  for (const obstacle of getActiveHazards()) {
     if (distanceToSegment(obstacle, start, end) <= obstacle.warningRadius) {
       warnings.add(obstacle.id);
     }
@@ -1806,7 +1848,8 @@ function traceLightPath(surfaceOffset, sourceConfig, sourceIndex, rayIndex, prim
 }
 
 function calculateLightPath() {
-  const sourceGroups = SUNLIGHT_SOURCES.map((sourceConfig, sourceIndex) => {
+  const activeSources = getActiveLightSources();
+  const sourceGroups = activeSources.map((sourceConfig, sourceIndex) => {
     const targetReflector = reflectors.find(
       (reflector) => reflector.id === sourceConfig.targetReflectorId
     );
@@ -1835,8 +1878,8 @@ function calculateLightPath() {
   const paths = sourceGroups.flatMap((sourceGroup) => sourceGroup.paths);
   const centralPath = sourceGroups[0].paths[Math.floor(LIGHT_RAY_OFFSETS.length / 2)];
   const source = {
-    x: SUNLIGHT_SOURCES[0].x,
-    y: SUNLIGHT_SOURCES[0].y + 10,
+    x: activeSources[0].x,
+    y: activeSources[0].y + 10,
   };
   const firstHit = centralPath.reflectorHits[0];
   const primaryHit = firstHit ? firstHit.hit : null;
@@ -1847,7 +1890,7 @@ function calculateLightPath() {
   const obstacleWarnings = [...new Set(paths.flatMap((path) => path.obstacleWarnings))];
   const blockingHazards = [...new Set(obstacleHits.map((hit) => hit.id))];
   const blockingBarriers = blockingHazards.filter((id) =>
-    colourBarriers.some((barrier) => barrier.id === id)
+    getActiveColourBarriers().some((barrier) => barrier.id === id)
   );
   const warningHazards = obstacleWarnings;
   const apertureBlockedRays = paths.filter((path) => !path.aperturePassed).length;
@@ -1856,7 +1899,7 @@ function calculateLightPath() {
   ).length;
   const gateBlockedRays = apertureBlockedRays + shutterBlockedRays;
   const containsFrostFracture = (hazards) => hazards.some((id) =>
-    frostFractures.some((fracture) => fracture.id === id)
+    getActiveFrostFractures().some((fracture) => fracture.id === id)
   );
 
   return {
@@ -2118,7 +2161,8 @@ function distanceToRaySegment(x, y, path) {
 
 function updateReceiverStates(path, deltaTime) {
   const newlyActivated = [];
-  for (const receiver of receivers) {
+  const activeReceivers = getActiveReceivers();
+  for (const receiver of activeReceivers) {
     if (receiver.active) {
       receiver.activationTime += deltaTime;
       continue;
@@ -2149,16 +2193,16 @@ function updateReceiverStates(path, deltaTime) {
   }
 
   if (newlyActivated.length > 0) {
-    const activeCount = receivers.filter((receiver) => receiver.active).length;
-    const objectiveMessage = activeCount === receivers.length
+    const activeCount = activeReceivers.filter((receiver) => receiver.active).length;
+    const objectiveMessage = activeCount === activeReceivers.length
       ? "All solar receivers are active. Objective complete."
-      : `${activeCount} of ${receivers.length} solar receivers active.`;
-    setCanvasStatus(`${newlyActivated.map((receiver) => receiver.label).join(" and ")} activated. ${objectiveMessage} ${STATE_MESSAGES[gameState]}`);
+      : `${activeCount} of ${activeReceivers.length} solar receivers active.`;
+    setCanvasStatus(`${newlyActivated.map((receiver) => receiver.label).join(" and ")} activated. ${objectiveMessage} ${getStateMessage()}`);
   }
 }
 
 function drawReceivers() {
-  for (const receiver of receivers) {
+  for (const receiver of getActiveReceivers()) {
     const color = receiver.active ? "#a9f8ff" : "#47cfe5";
     const pulse = receiver.active
       ? (Math.sin(receiver.activationTime * 5) + 1) / 2
@@ -2241,7 +2285,7 @@ function render() {
   context.clearRect(0, 0, width, height);
   context.drawImage(environmentLayer, 0, 0);
   drawAperture();
-  SUNLIGHT_SOURCES.forEach(drawSunlightSource);
+  getActiveLightSources().forEach(drawSunlightSource);
   context.drawImage(reflectorStandLayer, 0, 0);
   for (const reflector of reflectors) {
     drawParabolicReflector(context, reflector);
@@ -2349,7 +2393,7 @@ function drawApertureStatus() {
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(
-    `APERTURE ${percentOpen}%  ${angleDegrees}°  ${currentLightPath.aperturePassedPaths}/${TOTAL_LIGHT_RAY_COUNT} RAYS`,
+    `APERTURE ${percentOpen}%  ${angleDegrees}°  ${currentLightPath.aperturePassedPaths}/${currentLightPath.totalRayCount} RAYS`,
     28,
     110
   );
@@ -2368,23 +2412,24 @@ function drawShutterStatus() {
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(
-    `SHUTTER ${percentOpen}% OPEN  ${currentLightPath.shutterPassedPaths}/${TOTAL_LIGHT_RAY_COUNT} RAYS`,
+    `SHUTTER ${percentOpen}% OPEN  ${currentLightPath.shutterPassedPaths}/${currentLightPath.totalRayCount} RAYS`,
     28,
     136
   );
 }
 
 function drawObjectiveStatus() {
-  const activeCount = receivers.filter((receiver) => receiver.active).length;
+  const activeReceivers = getActiveReceivers();
+  const activeCount = activeReceivers.filter((receiver) => receiver.active).length;
   context.fillStyle = "rgba(4, 17, 26, 0.84)";
   context.fillRect(18, 152, 190, 24);
   context.strokeStyle = "rgba(101, 225, 243, 0.42)";
   context.strokeRect(18, 152, 190, 24);
   context.font = "600 11px Segoe UI, Arial, sans-serif";
-  context.fillStyle = activeCount === receivers.length ? "#b9ffef" : "#b5f5ff";
+  context.fillStyle = activeCount === activeReceivers.length ? "#b9ffef" : "#b5f5ff";
   context.textAlign = "left";
   context.textBaseline = "middle";
-  context.fillText(`OBJECTIVE  ${activeCount} / ${receivers.length} RECEIVERS`, 28, 164);
+  context.fillText(`OBJECTIVE  ${activeCount} / ${activeReceivers.length} RECEIVERS`, 28, 164);
 }
 
 function drawCollisionStatus() {
@@ -2432,6 +2477,10 @@ function drawCollisionStatus() {
 }
 
 function drawColourBarrierCycleStatus() {
+  if (currentLevel === 1) {
+    return;
+  }
+
   const phase = COLOUR_BARRIER_LAYOUT[activeBarrierPhaseIndex];
   const remaining = Math.max(0, COLOUR_BARRIER_PHASE_DURATION - barrierPhaseElapsed);
   context.fillStyle = "rgba(4, 17, 26, 0.84)";
@@ -2450,6 +2499,10 @@ function drawColourBarrierCycleStatus() {
 }
 
 function drawColourBarrierStateList() {
+  if (currentLevel === 1) {
+    return;
+  }
+
   context.fillStyle = "rgba(4, 17, 26, 0.84)";
   context.fillRect(18, 232, 250, 20);
   context.strokeStyle = "rgba(101, 225, 243, 0.42)";
@@ -2513,6 +2566,7 @@ function updateCollisionAnnouncement() {
 
   lastCollisionAnnouncement = announcement;
   const phaseName = COLOUR_BARRIER_LAYOUT[activeBarrierPhaseIndex].label.replace(" BARRIER", "");
+  const phasePrefix = currentLevel === 1 ? "" : `Active barrier phase ${phaseName}. `;
   if (status === "blocked") {
     const source = barrierBlocked
       ? "Colour barrier"
@@ -2529,11 +2583,11 @@ function updateCollisionAnnouncement() {
         ? shutterBlockedRays
         : blockedRays;
     const rayLabel = blockedCount === 1 ? "light ray" : "light rays";
-    setCanvasStatus(`${source} blocked ${blockedCount} ${rayLabel}. ${STATE_MESSAGES[gameState]}`);
+    setCanvasStatus(`${phasePrefix}${source} blocked ${blockedCount} ${rayLabel}. ${getStateMessage()}`);
   } else if (status === "warning") {
-    setCanvasStatus(`Active barrier phase ${phaseName}. A hazard is near the light path. ${STATE_MESSAGES[gameState]}`);
+    setCanvasStatus(`${phasePrefix}A hazard is near the light path. ${getStateMessage()}`);
   } else {
-    setCanvasStatus(`Active barrier phase ${phaseName}. Light path clear. ${STATE_MESSAGES[gameState]}`);
+    setCanvasStatus(`${phasePrefix}Light path clear. ${getStateMessage()}`);
   }
 }
 
@@ -2600,7 +2654,10 @@ function drawStateOverlay() {
     context.textAlign = "right";
     context.fillStyle = "rgba(198, 239, 247, 0.76)";
     context.font = "600 8px Segoe UI, Arial, sans-serif";
-    context.fillText("↑/↓ SIZE • Q/E APERTURE • S SHUTTER • [/] OPEN • Z/X V1 • C/V V2 • A/D R1 • ←/→ R2 • 1/2 SELECT • ESC PAUSE", width - 120, 32);
+    const controls = currentLevel === 1
+      ? "TUTORIAL  A/D + ←/→ AIM  •  ROUTE LIGHT TO SOLAR 01  •  ESC PAUSE"
+      : "↑/↓ SIZE • Q/E APERTURE • S SHUTTER • [/] OPEN • Z/X V1 • C/V V2 • A/D R1 • ←/→ R2 • 1/2 SELECT • ESC PAUSE";
+    context.fillText(controls, width - 120, 32);
     return;
   }
 
@@ -2669,7 +2726,7 @@ function setGameState(nextState) {
 
   gameState = nextState;
   canvas.dataset.state = gameState;
-  setCanvasStatus(STATE_MESSAGES[gameState]);
+  setCanvasStatus(getStateMessage());
   render();
   if (gameState === GAME_STATES.PLAYING) {
     startGameLoop();
@@ -2680,25 +2737,25 @@ function startGame() {
   if (![GAME_STATES.MENU, GAME_STATES.VICTORY, GAME_STATES.GAME_OVER].includes(gameState)) {
     throw new Error(`Cannot start a new game from "${gameState}".`);
   }
+  currentLevel = 1;
   lastCollisionAnnouncement = null;
   activeBarrierPhaseIndex = 0;
   barrierPhaseElapsed = 0;
   colourBarriers.forEach((barrier, index) => {
-    barrier.targetActive = index === activeBarrierPhaseIndex;
+    barrier.targetActive = currentLevel > 1 && index === activeBarrierPhaseIndex;
     barrier.activation = Number(barrier.targetActive);
     barrier.active = barrier.targetActive;
   });
-  currentLevel = 1;
   energy = ENERGY_CAPACITY;
   totalEnergyConsumed = 0;
   lastEnergyWarning = "normal";
-  apertureWidth = APERTURE_GEOMETRY.defaultWidth;
+  apertureWidth = APERTURE_GEOMETRY.maxWidth;
   apertureAngle = 0;
   targetApertureAngle = 0;
   apertureRotationInput.left = false;
   apertureRotationInput.right = false;
-  shutterOpening = SHUTTER_GEOMETRY.defaultOpening;
-  targetShutterOpening = SHUTTER_GEOMETRY.defaultOpening;
+  shutterOpening = SHUTTER_GEOMETRY.maxOpening;
+  targetShutterOpening = SHUTTER_GEOMETRY.maxOpening;
   selectedReflectorIndex = 0;
   for (const reflector of reflectors) {
     reflector.angle = 0;
@@ -2736,6 +2793,34 @@ function advanceLevel() {
     throw new Error(`Cannot advance to the next level from "${gameState}".`);
   }
   currentLevel += 1;
+  activeBarrierPhaseIndex = 0;
+  barrierPhaseElapsed = 0;
+  colourBarriers.forEach((barrier, index) => {
+    barrier.targetActive = index === activeBarrierPhaseIndex;
+    barrier.activation = Number(barrier.targetActive);
+    barrier.active = barrier.targetActive;
+  });
+  apertureWidth = APERTURE_GEOMETRY.defaultWidth;
+  apertureAngle = 0;
+  targetApertureAngle = 0;
+  shutterOpening = SHUTTER_GEOMETRY.defaultOpening;
+  targetShutterOpening = SHUTTER_GEOMETRY.defaultOpening;
+  selectedReflectorIndex = 0;
+  for (const reflector of reflectors) {
+    reflector.angle = 0;
+    reflector.targetAngle = 0;
+  }
+  for (const valve of frostValves) {
+    valve.angle = 0;
+    valve.targetAngle = 0;
+  }
+  for (const receiver of receivers) {
+    receiver.charge = 0;
+    receiver.active = false;
+    receiver.activationTime = 0;
+  }
+  currentLightPath = calculateLightPath();
+  lastCollisionAnnouncement = null;
   setGameState(GAME_STATES.PLAYING);
 }
 
@@ -2764,7 +2849,7 @@ function adjustAperture(direction) {
   apertureWidth = nextWidth;
   currentLightPath = calculateLightPath();
   const percentOpen = Math.round(apertureWidth / maxWidth * 100);
-  setCanvasStatus(`Aperture ${percentOpen}% open; ${currentLightPath.aperturePassedPaths} of ${TOTAL_LIGHT_RAY_COUNT} light rays pass. ${STATE_MESSAGES[gameState]}`);
+  setCanvasStatus(`Aperture ${percentOpen}% open; ${currentLightPath.aperturePassedPaths} of ${currentLightPath.totalRayCount} light rays pass. ${getStateMessage()}`);
   render();
 }
 
@@ -2772,7 +2857,7 @@ function updateShutterStatusMessage() {
   const percentOpen = Math.round(
     targetShutterOpening / SHUTTER_GEOMETRY.maxOpening * 100
   );
-  setCanvasStatus(`Shutter opening target ${percentOpen}%. ${STATE_MESSAGES[gameState]}`);
+  setCanvasStatus(`Shutter opening target ${percentOpen}%. ${getStateMessage()}`);
   render();
 }
 
@@ -2803,7 +2888,7 @@ function selectReflector(index) {
   selectedReflectorIndex = index;
   const reflector = reflectors[index];
   if (gameState === GAME_STATES.PLAYING) {
-    setCanvasStatus(`${reflector.label} selected. ${STATE_MESSAGES[gameState]}`);
+    setCanvasStatus(`${reflector.label} selected. ${getStateMessage()}`);
   }
   render();
 }
@@ -2811,7 +2896,7 @@ function selectReflector(index) {
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
-  const frostValveControl = FROST_VALVE_ROTATION_KEYS[key];
+  const frostValveControl = currentLevel === 1 ? null : FROST_VALVE_ROTATION_KEYS[key];
   const apertureRotationDirection = APERTURE_ROTATION_KEYS[key];
   const shutterAdjustment = SHUTTER_ADJUSTMENT_KEYS[key];
   const apertureDirection = key === "arrowup" ? 1 : key === "arrowdown" ? -1 : 0;
@@ -2956,7 +3041,7 @@ window.CryoCatoptricGame = Object.freeze({
     minAngle,
     maxAngle,
   })),
-  getFrostValves: () => frostValves.map((valve) => ({
+  getFrostValves: () => (currentLevel === 1 ? EMPTY_LAYOUT : frostValves).map((valve) => ({
     id: valve.id,
     reflectorId: valve.reflectorId,
     angle: valve.angle,
@@ -2966,7 +3051,7 @@ window.CryoCatoptricGame = Object.freeze({
     controls: valve.controls,
     flowing: isFrostValveFlowing(valve),
   })),
-  getIceObstacleStates: () => ICE_OBSTACLES.map((obstacle) => ({
+  getIceObstacleStates: () => getActiveIceObstacles().map((obstacle) => ({
     id: obstacle.id,
     x: obstacle.x,
     y: obstacle.y,
@@ -2975,7 +3060,7 @@ window.CryoCatoptricGame = Object.freeze({
     blockingRays: currentLightPath.obstacleHits.filter((hit) => hit.id === obstacle.id).length,
     warning: currentLightPath.obstacleWarnings.includes(obstacle.id),
   })),
-  getFrostFractureStates: () => frostFractures.map((fracture) => ({
+  getFrostFractureStates: () => getActiveFrostFractures().map((fracture) => ({
     id: fracture.id,
     x: fracture.x,
     y: fracture.y,
@@ -2984,7 +3069,7 @@ window.CryoCatoptricGame = Object.freeze({
     blockingRays: currentLightPath.obstacleHits.filter((hit) => hit.id === fracture.id).length,
     warning: currentLightPath.obstacleWarnings.includes(fracture.id),
   })),
-  getColourBarrierStates: () => colourBarriers.map((barrier) => ({
+  getColourBarrierStates: () => getActiveColourBarriers().map((barrier) => ({
     id: barrier.id,
     label: barrier.label,
     color: barrier.color,
@@ -2994,8 +3079,20 @@ window.CryoCatoptricGame = Object.freeze({
     blockingRays: currentLightPath.obstacleHits.filter((hit) => hit.id === barrier.id).length,
   })),
   getColourBarrierCycleState: () => {
+    if (currentLevel === 1) {
+      return {
+        enabled: false,
+        phase: "DISABLED",
+        color: null,
+        phaseIndex: null,
+        phaseDuration: COLOUR_BARRIER_PHASE_DURATION,
+        timeRemaining: 0,
+      };
+    }
+
     const phase = COLOUR_BARRIER_LAYOUT[activeBarrierPhaseIndex];
     return {
+      enabled: true,
       phase: phase.label.replace(" BARRIER", ""),
       color: phase.color,
       phaseIndex: activeBarrierPhaseIndex,
@@ -3037,7 +3134,11 @@ window.CryoCatoptricGame = Object.freeze({
     selectReflector(index);
   },
   getLightPath: calculateLightPath,
-  getReceiverStatuses: () => receivers.map(({ id, active, charge }) => ({ id, active, charge })),
+  getReceiverStatuses: () => getActiveReceivers().map(({ id, active, charge }) => ({
+    id,
+    active,
+    charge,
+  })),
   start: startGame,
   pause: pauseGame,
   resume: resumeGame,
@@ -3049,5 +3150,5 @@ window.CryoCatoptricGame = Object.freeze({
 });
 
 canvas.dataset.state = gameState;
-setCanvasStatus(STATE_MESSAGES[gameState]);
+setCanvasStatus(getStateMessage());
 render();
