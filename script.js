@@ -291,6 +291,13 @@ context.ellipse(400, 366, 44, 9, 0, 0, Math.PI * 2);
 context.stroke();
 }
 
+const environmentLayer = document.createElement("canvas");
+environmentLayer.width = width;
+environmentLayer.height = height;
+const environmentContext = environmentLayer.getContext("2d");
+drawEnvironment();
+environmentContext.drawImage(canvas, 0, 0);
+
 const GAME_STATES = Object.freeze({
   MENU: "menu",
   PLAYING: "playing",
@@ -326,6 +333,92 @@ const STATE_MESSAGES = Object.freeze({
 const canvasStatus = document.getElementById("game-status");
 let gameState = GAME_STATES.MENU;
 let currentLevel = 1;
+let animationFrameId = null;
+let previousFrameTime = null;
+let animationTime = 0;
+
+const iceMotes = Array.from({ length: 22 }, (_, index) => ({
+  x: (index * 137 + 59) % width,
+  y: (index * 89 + 31) % height,
+  drift: 5 + (index % 4) * 3,
+  speed: 9 + (index % 5) * 4,
+  phase: index * 1.7,
+  size: 1 + (index % 3) * 0.45,
+}));
+
+function update(deltaTime) {
+  if (gameState !== GAME_STATES.PLAYING) {
+    return;
+  }
+
+  animationTime += deltaTime;
+  for (const mote of iceMotes) {
+    mote.y += mote.speed * deltaTime;
+    mote.x += Math.sin(animationTime * 0.8 + mote.phase) * mote.drift * deltaTime;
+    if (mote.y > height + 4) {
+      mote.y = -4;
+      mote.x = (mote.x + width / 2) % width;
+    }
+    if (mote.x < -4) {
+      mote.x = width + 4;
+    } else if (mote.x > width + 4) {
+      mote.x = -4;
+    }
+  }
+}
+
+function drawIceMotes() {
+  context.save();
+  for (const mote of iceMotes) {
+    const shimmer = 0.35 + (Math.sin(animationTime * 2 + mote.phase) + 1) * 0.2;
+    context.globalAlpha = shimmer;
+    context.fillStyle = "#b9f5ff";
+    context.beginPath();
+    context.arc(mote.x, mote.y, mote.size, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+}
+
+function render() {
+  context.clearRect(0, 0, width, height);
+  context.drawImage(environmentLayer, 0, 0);
+  if (gameState === GAME_STATES.PLAYING) {
+    drawIceMotes();
+  }
+  drawStateOverlay();
+}
+
+function runGameLoop(timestamp) {
+  animationFrameId = null;
+  if (gameState !== GAME_STATES.PLAYING) {
+    previousFrameTime = null;
+    return;
+  }
+
+  const deltaTime = previousFrameTime === null
+    ? 0
+    : Math.min((timestamp - previousFrameTime) / 1000, 0.05);
+  previousFrameTime = timestamp;
+  update(deltaTime);
+  render();
+  animationFrameId = requestAnimationFrame(runGameLoop);
+}
+
+function startGameLoop() {
+  if (gameState === GAME_STATES.PLAYING && animationFrameId === null) {
+    previousFrameTime = null;
+    animationFrameId = requestAnimationFrame(runGameLoop);
+  }
+}
+
+function stopGameLoop() {
+  if (animationFrameId !== null) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+  previousFrameTime = null;
+}
 
 function drawCenteredText(text, y, font, color) {
   context.font = font;
@@ -403,11 +496,6 @@ function drawStateOverlay() {
   drawCenteredText(overlay.controls, panelY + 166, "600 12px Segoe UI, Arial, sans-serif", "#d4faff");
 }
 
-function renderGame() {
-  drawEnvironment();
-  drawStateOverlay();
-}
-
 function setGameState(nextState) {
   if (!Object.values(GAME_STATES).includes(nextState)) {
     throw new RangeError(`Unknown game state: ${nextState}`);
@@ -416,10 +504,17 @@ function setGameState(nextState) {
     throw new Error(`Cannot transition from "${gameState}" to "${nextState}".`);
   }
 
+  if (nextState !== GAME_STATES.PLAYING) {
+    stopGameLoop();
+  }
+
   gameState = nextState;
   canvas.dataset.state = gameState;
   canvasStatus.textContent = STATE_MESSAGES[gameState];
-  renderGame();
+  render();
+  if (gameState === GAME_STATES.PLAYING) {
+    startGameLoop();
+  }
 }
 
 function startGame() {
@@ -507,4 +602,4 @@ window.CryoCatoptricGame = Object.freeze({
 
 canvas.dataset.state = gameState;
 canvasStatus.textContent = STATE_MESSAGES[gameState];
-renderGame();
+render();
