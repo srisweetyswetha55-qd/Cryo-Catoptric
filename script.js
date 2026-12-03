@@ -178,6 +178,7 @@ function drawConsole(x, y, scale) {
   context.restore();
 }
 
+function drawEnvironment() {
 const backdrop = context.createLinearGradient(0, 0, 0, height);
 backdrop.addColorStop(0, "#0c2232");
 backdrop.addColorStop(0.56, "#102c3c");
@@ -288,3 +289,222 @@ context.lineWidth = 1;
 context.beginPath();
 context.ellipse(400, 366, 44, 9, 0, 0, Math.PI * 2);
 context.stroke();
+}
+
+const GAME_STATES = Object.freeze({
+  MENU: "menu",
+  PLAYING: "playing",
+  PAUSED: "paused",
+  VICTORY: "victory",
+  GAME_OVER: "game_over",
+  LEVEL_TRANSITION: "level_transition",
+});
+
+const ALLOWED_TRANSITIONS = Object.freeze({
+  [GAME_STATES.MENU]: [GAME_STATES.PLAYING],
+  [GAME_STATES.PLAYING]: [
+    GAME_STATES.PAUSED,
+    GAME_STATES.VICTORY,
+    GAME_STATES.GAME_OVER,
+    GAME_STATES.LEVEL_TRANSITION,
+  ],
+  [GAME_STATES.PAUSED]: [GAME_STATES.PLAYING, GAME_STATES.GAME_OVER, GAME_STATES.MENU],
+  [GAME_STATES.VICTORY]: [GAME_STATES.PLAYING, GAME_STATES.MENU],
+  [GAME_STATES.GAME_OVER]: [GAME_STATES.PLAYING, GAME_STATES.MENU],
+  [GAME_STATES.LEVEL_TRANSITION]: [GAME_STATES.PLAYING, GAME_STATES.VICTORY, GAME_STATES.MENU],
+});
+
+const STATE_MESSAGES = Object.freeze({
+  [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
+  [GAME_STATES.PLAYING]: "Game in progress. Press Escape to pause.",
+  [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
+  [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
+  [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
+  [GAME_STATES.LEVEL_TRANSITION]: "Level complete. Press Enter or Space to continue.",
+});
+
+const canvasStatus = document.getElementById("game-status");
+let gameState = GAME_STATES.MENU;
+let currentLevel = 1;
+
+function drawCenteredText(text, y, font, color) {
+  context.font = font;
+  context.fillStyle = color;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(text, width / 2, y);
+}
+
+function drawStateOverlay() {
+  if (gameState === GAME_STATES.PLAYING) {
+    context.fillStyle = "rgba(4, 17, 26, 0.78)";
+    context.fillRect(18, 18, 112, 28);
+    context.strokeStyle = "rgba(101, 225, 243, 0.42)";
+    context.strokeRect(18, 18, 112, 28);
+    context.font = "600 12px Segoe UI, Arial, sans-serif";
+    context.fillStyle = "#b5f5ff";
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    context.fillText(`SECTOR ${String(currentLevel).padStart(2, "0")}`, 30, 32);
+    context.textAlign = "right";
+    context.fillStyle = "rgba(198, 239, 247, 0.76)";
+    context.fillText("ESC  PAUSE", width - 20, 32);
+    return;
+  }
+
+  context.fillStyle = "rgba(2, 9, 16, 0.7)";
+  context.fillRect(0, 0, width, height);
+
+  const panelWidth = 500;
+  const panelHeight = 210;
+  const panelX = (width - panelWidth) / 2;
+  const panelY = (height - panelHeight) / 2;
+  context.beginPath();
+  context.roundRect(panelX, panelY, panelWidth, panelHeight, 8);
+  context.fillStyle = "rgba(5, 20, 31, 0.94)";
+  context.fill();
+  context.strokeStyle = "rgba(83, 223, 246, 0.76)";
+  context.lineWidth = 1.5;
+  context.stroke();
+
+  context.fillStyle = "#54dff4";
+  context.fillRect(panelX + 28, panelY + 27, panelWidth - 56, 2);
+
+  const overlays = {
+    [GAME_STATES.MENU]: {
+      title: "CRYO CATOPTRIC",
+      subtitle: "CRYOGENIC VAULT // SYSTEMS READY",
+      controls: "ENTER  /  SPACE     BEGIN",
+    },
+    [GAME_STATES.PAUSED]: {
+      title: "SYSTEM PAUSED",
+      subtitle: `SECTOR ${String(currentLevel).padStart(2, "0")}  //  ALL SYSTEMS ON HOLD`,
+      controls: "ENTER / SPACE  RESUME     •     M  MAIN MENU",
+    },
+    [GAME_STATES.VICTORY]: {
+      title: "VAULT SECURED",
+      subtitle: "ALL CRYOGENIC SECTORS COMPLETE",
+      controls: "R  PLAY AGAIN     •     M  MAIN MENU",
+    },
+    [GAME_STATES.GAME_OVER]: {
+      title: "CRYO FAILURE",
+      subtitle: "LIFE SUPPORT SYSTEMS OFFLINE",
+      controls: "R  RETRY     •     M  MAIN MENU",
+    },
+    [GAME_STATES.LEVEL_TRANSITION]: {
+      title: "SECTOR CLEARED",
+      subtitle: `LEVEL ${String(currentLevel).padStart(2, "0")}  //  VAULT STABLE`,
+      controls: "ENTER  /  SPACE     NEXT SECTOR",
+    },
+  };
+  const overlay = overlays[gameState];
+  drawCenteredText(overlay.title, panelY + 78, "600 26px Segoe UI, Arial, sans-serif", "#e7fbff");
+  drawCenteredText(overlay.subtitle, panelY + 119, "12px Segoe UI, Arial, sans-serif", "#83d9e8");
+  drawCenteredText(overlay.controls, panelY + 166, "600 12px Segoe UI, Arial, sans-serif", "#d4faff");
+}
+
+function renderGame() {
+  drawEnvironment();
+  drawStateOverlay();
+}
+
+function setGameState(nextState) {
+  if (!Object.values(GAME_STATES).includes(nextState)) {
+    throw new RangeError(`Unknown game state: ${nextState}`);
+  }
+  if (!ALLOWED_TRANSITIONS[gameState].includes(nextState)) {
+    throw new Error(`Cannot transition from "${gameState}" to "${nextState}".`);
+  }
+
+  gameState = nextState;
+  canvas.dataset.state = gameState;
+  canvasStatus.textContent = STATE_MESSAGES[gameState];
+  renderGame();
+}
+
+function startGame() {
+  if (![GAME_STATES.MENU, GAME_STATES.VICTORY, GAME_STATES.GAME_OVER].includes(gameState)) {
+    throw new Error(`Cannot start a new game from "${gameState}".`);
+  }
+  currentLevel = 1;
+  setGameState(GAME_STATES.PLAYING);
+}
+
+function pauseGame() {
+  setGameState(GAME_STATES.PAUSED);
+}
+
+function resumeGame() {
+  setGameState(GAME_STATES.PLAYING);
+}
+
+function completeLevel() {
+  setGameState(GAME_STATES.LEVEL_TRANSITION);
+}
+
+function advanceLevel() {
+  if (gameState !== GAME_STATES.LEVEL_TRANSITION) {
+    throw new Error(`Cannot advance to the next level from "${gameState}".`);
+  }
+  currentLevel += 1;
+  setGameState(GAME_STATES.PLAYING);
+}
+
+function winGame() {
+  setGameState(GAME_STATES.VICTORY);
+}
+
+function endGame() {
+  setGameState(GAME_STATES.GAME_OVER);
+}
+
+function returnToMenu() {
+  setGameState(GAME_STATES.MENU);
+}
+
+function handleKeyDown(event) {
+  const key = event.key.toLowerCase();
+  const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r" || key === "m";
+  if (isActionKey) {
+    event.preventDefault();
+  }
+
+  if (gameState === GAME_STATES.MENU && (key === "enter" || key === " ")) {
+    startGame();
+  } else if (gameState === GAME_STATES.PLAYING && key === "escape") {
+    pauseGame();
+  } else if (gameState === GAME_STATES.PAUSED) {
+    if (key === "enter" || key === " ") {
+      resumeGame();
+    } else if (key === "m") {
+      returnToMenu();
+    }
+  } else if (gameState === GAME_STATES.LEVEL_TRANSITION && (key === "enter" || key === " ")) {
+    advanceLevel();
+  } else if (gameState === GAME_STATES.VICTORY || gameState === GAME_STATES.GAME_OVER) {
+    if (key === "r") {
+      startGame();
+    } else if (key === "m") {
+      returnToMenu();
+    }
+  }
+}
+
+window.addEventListener("keydown", handleKeyDown);
+window.CryoCatoptricGame = Object.freeze({
+  states: GAME_STATES,
+  getState: () => gameState,
+  getLevel: () => currentLevel,
+  start: startGame,
+  pause: pauseGame,
+  resume: resumeGame,
+  completeLevel,
+  advanceLevel,
+  win: winGame,
+  gameOver: endGame,
+  returnToMenu,
+});
+
+canvas.dataset.state = gameState;
+canvasStatus.textContent = STATE_MESSAGES[gameState];
+renderGame();

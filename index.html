@@ -14,10 +14,18 @@
         <h1>Cryo Catoptric</h1>
       </header>
       <section class="game-frame" aria-label="Game area">
-        <canvas id="game-canvas" width="800" height="500" aria-label="Cryo Catoptric game area">
+        <canvas
+          id="game-canvas"
+          width="800"
+          height="500"
+          tabindex="0"
+          aria-label="Cryo Catoptric game area"
+          aria-describedby="game-status"
+        >
           Your browser does not support HTML5 Canvas.
         </canvas>
       </section>
+      <p class="visually-hidden" id="game-status" aria-live="polite" aria-atomic="true"></p>
     </main>
   </body>
 </html>
