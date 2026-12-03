@@ -185,6 +185,52 @@ h1 {
   color: #8de8c8;
 }
 
+.level-two-objectives .objective-steps li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.objective-status {
+  color: #9dc3cc;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.objective-status.is-complete {
+  color: #8de8c8;
+}
+
+.objective-monitors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.objective-monitor {
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(75, 182, 203, 0.28);
+  background: rgba(7, 25, 36, 0.7);
+  color: #a9d8e0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.objective-monitor.is-warning {
+  border-color: rgba(255, 193, 91, 0.5);
+  color: #ffd995;
+}
+
+.objective-monitor.is-danger {
+  border-color: rgba(255, 91, 115, 0.62);
+  color: #ff9baa;
+}
+
 .objective-complete {
   margin: 12px 0 0;
   color: #9ff5d7;

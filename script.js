@@ -14,6 +14,21 @@ const levelOneCurrentObjective = document.getElementById("level-one-current-obje
 const levelOneReflectorObjective = document.getElementById("level-one-reflector-objective");
 const levelOneReceiverObjective = document.getElementById("level-one-receiver-objective");
 const levelOneCompletion = document.getElementById("level-one-completion");
+const levelTwoObjectivePanel = document.getElementById("level-two-objectives");
+const levelTwoProgress = document.getElementById("level-two-progress");
+const levelTwoCurrentObjective = document.getElementById("level-two-current-objective");
+const levelTwoSolarObjectives = [
+  document.getElementById("level-two-solar-01-objective"),
+  document.getElementById("level-two-solar-02-objective"),
+];
+const levelTwoSolarStatuses = [
+  document.getElementById("level-two-solar-01-status"),
+  document.getElementById("level-two-solar-02-status"),
+];
+const levelTwoEnergyMonitor = document.getElementById("level-two-energy-monitor");
+const levelTwoHazardMonitor = document.getElementById("level-two-hazard-monitor");
+const levelTwoBarrierMonitor = document.getElementById("level-two-barrier-monitor");
+const levelTwoCompletion = document.getElementById("level-two-completion");
 const levelCompletionPanel = document.getElementById("level-completion");
 const levelCompletionMessage = document.getElementById("level-completion-message");
 const continueLevelTwoButton = document.getElementById("continue-to-level-two");
@@ -915,6 +930,8 @@ let highestUnlockedLevel = 1;
 let levelProgressPersistenceError = false;
 let levelOneReflectorsAligned = false;
 let levelOneReceiverActivated = false;
+let levelTwoCollisionCount = 0;
+let previousLevelTwoHazards = new Set();
 let animationFrameId = null;
 let previousFrameTime = null;
 let animationTime = 0;
@@ -1022,6 +1039,79 @@ function renderLevelOneObjectives() {
   levelOneCompletion.hidden = !complete;
 }
 
+function renderLevelTwoObjectives(path = currentLightPath) {
+  const active = currentLevel === 2
+    && ![GAME_STATES.MENU, GAME_STATES.VICTORY, GAME_STATES.GAME_OVER].includes(gameState);
+  levelTwoObjectivePanel.hidden = !active;
+  if (!active) {
+    return;
+  }
+
+  const activeReceivers = getActiveReceivers();
+  const activeCount = activeReceivers.filter((receiver) => receiver.active).length;
+  const complete = activeCount === activeReceivers.length;
+  const nextReceiver = activeReceivers.find((receiver) => !receiver.active);
+  const setText = (element, value) => {
+    if (element.textContent !== value) {
+      element.textContent = value;
+    }
+  };
+
+  setText(levelTwoProgress, `${activeCount} of ${activeReceivers.length} receivers active`);
+  setText(
+    levelTwoCurrentObjective,
+    complete
+      ? "Both receivers are active. The timed vault route is complete."
+      : `Route light to ${nextReceiver.label} and time the barrier cycle.`
+  );
+  activeReceivers.forEach((receiver, index) => {
+    const status = receiver.active
+      ? "ACTIVE"
+      : receiver.charge > 0
+        ? `CHARGING ${Math.floor(receiver.charge * 100)}%`
+        : "OFFLINE";
+    setText(levelTwoSolarStatuses[index], status);
+    levelTwoSolarObjectives[index].classList.toggle("is-complete", receiver.active);
+    levelTwoSolarStatuses[index].classList.toggle("is-complete", receiver.active);
+  });
+
+  const energyRemaining = Math.ceil(energy / ENERGY_CAPACITY * 100);
+  const energyUsed = Math.round(totalEnergyConsumed / ENERGY_CAPACITY * 100);
+  setText(
+    levelTwoEnergyMonitor,
+    `Energy: ${energyRemaining}% remaining, ${energyUsed}% used, ${getEnergyDrainRate().toFixed(1)}/s`
+  );
+  levelTwoEnergyMonitor.classList.toggle("is-warning", energy > 0 && energy <= LOW_ENERGY_THRESHOLD);
+  levelTwoEnergyMonitor.classList.toggle("is-danger", energy <= 0);
+
+  const barrierIds = new Set(path.collisionState.blockingBarriers);
+  const blockingHazards = path.collisionState.blockingHazards
+    .filter((id) => !barrierIds.has(id));
+  const nearbyHazards = path.obstacleWarnings.length;
+  setText(
+    levelTwoHazardMonitor,
+    `Obstacle contacts: ${levelTwoCollisionCount}, blocking ${blockingHazards.length}, near ${nearbyHazards}`
+  );
+  levelTwoHazardMonitor.classList.toggle(
+    "is-warning",
+    blockingHazards.length > 0 || nearbyHazards > 0
+  );
+
+  const phase = COLOUR_BARRIER_LAYOUT[activeBarrierPhaseIndex];
+  const phaseSeconds = Math.ceil(
+    Math.max(0, COLOUR_BARRIER_PHASE_DURATION - barrierPhaseElapsed)
+  );
+  const blockedBarrierRays = path.obstacleHits.filter(
+    (hit) => barrierIds.has(hit.id)
+  ).length;
+  setText(
+    levelTwoBarrierMonitor,
+    `Barrier: ${phase.label.replace(" BARRIER", "")}, ${phaseSeconds}s, ${blockedBarrierRays} rays blocked`
+  );
+  levelTwoBarrierMonitor.classList.toggle("is-warning", blockedBarrierRays > 0);
+  levelTwoCompletion.hidden = !complete;
+}
+
 function reportLevelProgressError(action, error) {
   levelProgressPersistenceError = true;
   console.error(`Unable to ${action} saved level progress.`, error);
@@ -1077,6 +1167,11 @@ function resetLevelOneObjectives() {
   renderLevelOneObjectives();
 }
 
+function resetLevelTwoObjectiveTracking() {
+  levelTwoCollisionCount = 0;
+  previousLevelTwoHazards = new Set();
+}
+
 function updateLevelOneObjectives(path) {
   if (currentLevel !== 1) {
     return;
@@ -1105,11 +1200,23 @@ function updateLevelOneObjectives(path) {
   }
 }
 
-function updateLevelTwoObjectives() {
+function updateLevelTwoObjectives(path) {
   if (currentLevel === 1 || gameState !== GAME_STATES.PLAYING) {
     return;
   }
 
+  const barrierIds = new Set(path.collisionState.blockingBarriers);
+  const currentHazards = new Set(
+    path.collisionState.blockingHazards.filter((id) => !barrierIds.has(id))
+  );
+  for (const hazardId of currentHazards) {
+    if (!previousLevelTwoHazards.has(hazardId)) {
+      levelTwoCollisionCount += 1;
+    }
+  }
+  previousLevelTwoHazards = currentHazards;
+
+  renderLevelTwoObjectives(path);
   const activeReceivers = getActiveReceivers();
   if (activeReceivers.length > 0 && activeReceivers.every((receiver) => receiver.active)) {
     completeLevel();
@@ -1188,7 +1295,7 @@ function update(deltaTime) {
   if (gameState !== GAME_STATES.PLAYING) {
     return;
   }
-  updateLevelTwoObjectives();
+  updateLevelTwoObjectives(currentLightPath);
   if (gameState !== GAME_STATES.PLAYING) {
     return;
   }
@@ -3076,6 +3183,7 @@ function setGameState(nextState) {
   canvas.dataset.state = gameState;
   setCanvasStatus(getStateMessage());
   renderLevelOneObjectives();
+  renderLevelTwoObjectives();
   renderLevelCompletion();
   render();
   if (gameState === GAME_STATES.PLAYING) {
@@ -3089,6 +3197,7 @@ function startGame() {
   }
   currentLevel = highestUnlockedLevel;
   resetLevelOneObjectives();
+  resetLevelTwoObjectiveTracking();
   lastCollisionAnnouncement = null;
   activeBarrierPhaseIndex = 0;
   barrierPhaseElapsed = 0;
@@ -3158,6 +3267,7 @@ function advanceLevel() {
     throw new Error(`Cannot advance to the next level from "${gameState}".`);
   }
   currentLevel += 1;
+  resetLevelTwoObjectiveTracking();
   activeBarrierPhaseIndex = 0;
   barrierPhaseElapsed = 0;
   energy = ENERGY_CAPACITY;
