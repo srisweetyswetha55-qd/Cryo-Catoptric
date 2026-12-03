@@ -194,12 +194,10 @@ function drawSunlightMount() {
   line([[378, 128], [422, 128]], "rgba(115, 214, 233, 0.58)", 1);
 }
 
-function drawParabolicReflector(targetContext) {
+function drawReflectorStand(targetContext) {
   const reflectorContext = targetContext;
   const centerX = width / 2;
-  const rimY = 222;
   const vertexY = 296;
-  const halfWidth = 140;
 
   reflectorContext.save();
   reflectorContext.lineCap = "round";
@@ -231,6 +229,22 @@ function drawParabolicReflector(targetContext) {
   reflectorContext.strokeStyle = "rgba(101, 218, 237, 0.72)";
   reflectorContext.lineWidth = 2;
   reflectorContext.stroke();
+  reflectorContext.restore();
+}
+
+function drawParabolicReflector(targetContext, angle) {
+  const reflectorContext = targetContext;
+  const centerX = width / 2;
+  const rimY = 222;
+  const vertexY = 296;
+  const halfWidth = 140;
+
+  reflectorContext.save();
+  reflectorContext.translate(centerX, vertexY);
+  reflectorContext.rotate(angle);
+  reflectorContext.translate(-centerX, -vertexY);
+  reflectorContext.lineCap = "round";
+  reflectorContext.lineJoin = "round";
 
   reflectorContext.beginPath();
   reflectorContext.moveTo(centerX - halfWidth, rimY);
@@ -290,21 +304,26 @@ function drawParabolicReflector(targetContext) {
   reflectorContext.lineWidth = 2;
   reflectorContext.stroke();
 
-  reflectorContext.beginPath();
-  reflectorContext.arc(centerX, vertexY, 13, 0, Math.PI * 2);
-  reflectorContext.fillStyle = "#102e40";
-  reflectorContext.fill();
-  reflectorContext.strokeStyle = "#83f1ff";
-  reflectorContext.lineWidth = 2;
-  reflectorContext.stroke();
-  reflectorContext.beginPath();
-  reflectorContext.arc(centerX, vertexY, 5, 0, Math.PI * 2);
-  reflectorContext.fillStyle = "#e3fcff";
-  reflectorContext.shadowColor = "#39dff6";
-  reflectorContext.shadowBlur = 12;
-  reflectorContext.fill();
-  reflectorContext.shadowBlur = 0;
   reflectorContext.restore();
+}
+
+function drawRotationHub(targetContext) {
+  const centerX = width / 2;
+  const vertexY = 296;
+  targetContext.beginPath();
+  targetContext.arc(centerX, vertexY, 13, 0, Math.PI * 2);
+  targetContext.fillStyle = "#102e40";
+  targetContext.fill();
+  targetContext.strokeStyle = "#83f1ff";
+  targetContext.lineWidth = 2;
+  targetContext.stroke();
+  targetContext.beginPath();
+  targetContext.arc(centerX, vertexY, 5, 0, Math.PI * 2);
+  targetContext.fillStyle = "#e3fcff";
+  targetContext.shadowColor = "#39dff6";
+  targetContext.shadowBlur = 12;
+  targetContext.fill();
+  targetContext.shadowBlur = 0;
 }
 
 function drawEnvironment() {
@@ -428,10 +447,10 @@ const environmentContext = environmentLayer.getContext("2d");
 drawEnvironment();
 environmentContext.drawImage(canvas, 0, 0);
 
-const reflectorLayer = document.createElement("canvas");
-reflectorLayer.width = width;
-reflectorLayer.height = height;
-drawParabolicReflector(reflectorLayer.getContext("2d"));
+const reflectorStandLayer = document.createElement("canvas");
+reflectorStandLayer.width = width;
+reflectorStandLayer.height = height;
+drawReflectorStand(reflectorStandLayer.getContext("2d"));
 
 const GAME_STATES = Object.freeze({
   MENU: "menu",
@@ -441,6 +460,11 @@ const GAME_STATES = Object.freeze({
   GAME_OVER: "game_over",
   LEVEL_TRANSITION: "level_transition",
 });
+
+const MIN_REFLECTOR_ANGLE = -Math.PI / 4;
+const MAX_REFLECTOR_ANGLE = Math.PI / 4;
+const REFLECTOR_ROTATION_SPEED = Math.PI * 0.75;
+const REFLECTOR_SMOOTHING = 14;
 
 const ALLOWED_TRANSITIONS = Object.freeze({
   [GAME_STATES.MENU]: [GAME_STATES.PLAYING],
@@ -458,7 +482,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 
 const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
-  [GAME_STATES.PLAYING]: "Game in progress. Press Escape to pause.",
+  [GAME_STATES.PLAYING]: "Use A or D, the arrow keys, or mouse movement to rotate the reflector. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
@@ -471,6 +495,9 @@ let currentLevel = 1;
 let animationFrameId = null;
 let previousFrameTime = null;
 let animationTime = 0;
+let reflectorAngle = 0;
+let targetReflectorAngle = 0;
+const rotationInput = { left: false, right: false };
 
 const iceMotes = Array.from({ length: 22 }, (_, index) => ({
   x: (index * 137 + 59) % width,
@@ -484,6 +511,20 @@ const iceMotes = Array.from({ length: 22 }, (_, index) => ({
 function update(deltaTime) {
   if (gameState !== GAME_STATES.PLAYING) {
     return;
+  }
+
+  const rotationDirection = Number(rotationInput.right) - Number(rotationInput.left);
+  targetReflectorAngle = Math.max(
+    MIN_REFLECTOR_ANGLE,
+    Math.min(
+      MAX_REFLECTOR_ANGLE,
+      targetReflectorAngle + rotationDirection * REFLECTOR_ROTATION_SPEED * deltaTime
+    )
+  );
+  const rotationStep = 1 - Math.exp(-REFLECTOR_SMOOTHING * deltaTime);
+  reflectorAngle += (targetReflectorAngle - reflectorAngle) * rotationStep;
+  if (Math.abs(targetReflectorAngle - reflectorAngle) < 0.0001) {
+    reflectorAngle = targetReflectorAngle;
   }
 
   animationTime += deltaTime;
@@ -558,7 +599,9 @@ function render() {
   context.clearRect(0, 0, width, height);
   context.drawImage(environmentLayer, 0, 0);
   drawSunlightSource();
-  context.drawImage(reflectorLayer, 0, 0);
+  context.drawImage(reflectorStandLayer, 0, 0);
+  drawParabolicReflector(context, reflectorAngle);
+  drawRotationHub(context);
   if (gameState === GAME_STATES.PLAYING) {
     drawIceMotes();
   }
@@ -594,6 +637,8 @@ function stopGameLoop() {
     animationFrameId = null;
   }
   previousFrameTime = null;
+  rotationInput.left = false;
+  rotationInput.right = false;
 }
 
 function drawCenteredText(text, y, font, color) {
@@ -617,7 +662,7 @@ function drawStateOverlay() {
     context.fillText(`SECTOR ${String(currentLevel).padStart(2, "0")}`, 30, 32);
     context.textAlign = "right";
     context.fillStyle = "rgba(198, 239, 247, 0.76)";
-    context.fillText("ESC  PAUSE", width - 20, 32);
+    context.fillText("A/D OR ARROWS  •  MOUSE AIM  •  ESC PAUSE", width - 20, 32);
     return;
   }
 
@@ -698,6 +743,8 @@ function startGame() {
     throw new Error(`Cannot start a new game from "${gameState}".`);
   }
   currentLevel = 1;
+  reflectorAngle = 0;
+  targetReflectorAngle = 0;
   setGameState(GAME_STATES.PLAYING);
 }
 
@@ -735,12 +782,19 @@ function returnToMenu() {
 
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
-  const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r" || key === "m";
+  const isRotationKey = key === "arrowleft" || key === "arrowright" || key === "a" || key === "d";
+  const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r" || key === "m" || isRotationKey;
   if (isActionKey) {
     event.preventDefault();
   }
 
-  if (gameState === GAME_STATES.MENU && (key === "enter" || key === " ")) {
+  if (gameState === GAME_STATES.PLAYING && isRotationKey) {
+    if (key === "arrowleft" || key === "a") {
+      rotationInput.left = true;
+    } else {
+      rotationInput.right = true;
+    }
+  } else if (gameState === GAME_STATES.MENU && (key === "enter" || key === " ")) {
     startGame();
   } else if (gameState === GAME_STATES.PLAYING && key === "escape") {
     pauseGame();
@@ -761,11 +815,36 @@ function handleKeyDown(event) {
   }
 }
 
+function handleKeyUp(event) {
+  const key = event.key.toLowerCase();
+  if (key === "arrowleft" || key === "a") {
+    rotationInput.left = false;
+  } else if (key === "arrowright" || key === "d") {
+    rotationInput.right = false;
+  }
+}
+
+function handlePointerMove(event) {
+  if (gameState !== GAME_STATES.PLAYING) {
+    return;
+  }
+
+  const bounds = canvas.getBoundingClientRect();
+  const pointerX = (event.clientX - bounds.left) * width / bounds.width;
+  const pointerY = (event.clientY - bounds.top) * height / bounds.height;
+  const angle = Math.atan2(pointerX - width / 2, 296 - pointerY);
+  targetReflectorAngle = Math.max(MIN_REFLECTOR_ANGLE, Math.min(MAX_REFLECTOR_ANGLE, angle));
+}
+
 window.addEventListener("keydown", handleKeyDown);
+window.addEventListener("keyup", handleKeyUp);
+canvas.addEventListener("pointermove", handlePointerMove);
 window.CryoCatoptricGame = Object.freeze({
   states: GAME_STATES,
   getState: () => gameState,
   getLevel: () => currentLevel,
+  getReflectorAngle: () => reflectorAngle,
+  getReflectorTargetAngle: () => targetReflectorAngle,
   start: startGame,
   pause: pauseGame,
   resume: resumeGame,

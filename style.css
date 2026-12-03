@@ -103,6 +103,7 @@ h1 {
   height: auto;
   aspect-ratio: 8 / 5;
   background: #07131d;
+  cursor: crosshair;
 }
 
 #game-canvas:focus-visible {
