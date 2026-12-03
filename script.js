@@ -14,6 +14,10 @@ const levelOneCurrentObjective = document.getElementById("level-one-current-obje
 const levelOneReflectorObjective = document.getElementById("level-one-reflector-objective");
 const levelOneReceiverObjective = document.getElementById("level-one-receiver-objective");
 const levelOneCompletion = document.getElementById("level-one-completion");
+const levelCompletionPanel = document.getElementById("level-completion");
+const levelCompletionMessage = document.getElementById("level-completion-message");
+const continueLevelTwoButton = document.getElementById("continue-to-level-two");
+const PROGRESS_STORAGE_KEY = "cryo-catoptric-unlocked-level";
 const LEVEL_ONE_TUTORIAL_STEPS = Object.freeze([
   Object.freeze({
     title: "Move and select",
@@ -794,6 +798,8 @@ function goBackTutorial() {
 const canvasStatus = document.getElementById("game-status");
 let gameState = GAME_STATES.MENU;
 let currentLevel = 1;
+let highestUnlockedLevel = 1;
+let levelProgressPersistenceError = false;
 let levelOneReflectorsAligned = false;
 let levelOneReceiverActivated = false;
 let animationFrameId = null;
@@ -901,6 +907,55 @@ function renderLevelOneObjectives() {
     levelOneReflectorsAligned && !levelOneReceiverActivated
   );
   levelOneCompletion.hidden = !complete;
+}
+
+function reportLevelProgressError(action, error) {
+  levelProgressPersistenceError = true;
+  console.error(`Unable to ${action} saved level progress.`, error);
+}
+
+function loadSavedLevelProgress() {
+  try {
+    const savedLevel = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (savedLevel === null) {
+      return;
+    }
+
+    const unlockedLevel = Number(savedLevel);
+    if (!Number.isSafeInteger(unlockedLevel) || unlockedLevel < 1) {
+      throw new RangeError("Saved unlocked level must be a positive safe integer.");
+    }
+    highestUnlockedLevel = unlockedLevel;
+  } catch (error) {
+    reportLevelProgressError("load", error);
+  }
+}
+
+function saveUnlockedLevel(level) {
+  if (!Number.isSafeInteger(level) || level < 1) {
+    throw new RangeError("Unlocked level must be a positive safe integer.");
+  }
+
+  const unlockedLevel = Math.max(highestUnlockedLevel, level);
+  try {
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, String(unlockedLevel));
+    highestUnlockedLevel = unlockedLevel;
+    levelProgressPersistenceError = false;
+    return true;
+  } catch (error) {
+    reportLevelProgressError("save", error);
+    return false;
+  }
+}
+
+function renderLevelCompletion() {
+  const visible = gameState === GAME_STATES.LEVEL_TRANSITION && currentLevel === 1;
+  levelCompletionPanel.hidden = !visible;
+  if (visible) {
+    levelCompletionMessage.textContent = levelProgressPersistenceError
+      ? "Level 2 is unlocked for this session, but progress could not be saved."
+      : "Solar 01 is active. Level 2 unlocked.";
+  }
 }
 
 function resetLevelOneObjectives() {
@@ -2872,6 +2927,7 @@ function setGameState(nextState) {
   canvas.dataset.state = gameState;
   setCanvasStatus(getStateMessage());
   renderLevelOneObjectives();
+  renderLevelCompletion();
   render();
   if (gameState === GAME_STATES.PLAYING) {
     startGameLoop();
@@ -2882,7 +2938,7 @@ function startGame() {
   if (![GAME_STATES.MENU, GAME_STATES.VICTORY, GAME_STATES.GAME_OVER].includes(gameState)) {
     throw new Error(`Cannot start a new game from "${gameState}".`);
   }
-  currentLevel = 1;
+  currentLevel = highestUnlockedLevel;
   resetLevelOneObjectives();
   lastCollisionAnnouncement = null;
   activeBarrierPhaseIndex = 0;
@@ -2920,7 +2976,9 @@ function startGame() {
   }
   currentLightPath = calculateLightPath();
   setGameState(GAME_STATES.PLAYING);
-  openLevelOneTutorial();
+  if (currentLevel === 1) {
+    openLevelOneTutorial();
+  }
 }
 
 function pauseGame() {
@@ -2932,7 +2990,14 @@ function resumeGame() {
 }
 
 function completeLevel() {
+  if (gameState !== GAME_STATES.PLAYING) {
+    throw new Error(`Cannot complete a level from "${gameState}".`);
+  }
+  saveUnlockedLevel(currentLevel + 1);
   setGameState(GAME_STATES.LEVEL_TRANSITION);
+  if (currentLevel === 1) {
+    continueLevelTwoButton.focus();
+  }
 }
 
 function advanceLevel() {
@@ -3047,6 +3112,9 @@ function handleKeyDown(event) {
       event.preventDefault();
       closeLevelOneTutorial();
     }
+    return;
+  }
+  if (event.target === continueLevelTwoButton && (key === "enter" || key === " ")) {
     return;
   }
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
@@ -3175,6 +3243,7 @@ window.addEventListener("keyup", handleKeyUp);
 tutorialNextButton.addEventListener("click", advanceTutorial);
 tutorialBackButton.addEventListener("click", goBackTutorial);
 tutorialSkipButton.addEventListener("click", closeLevelOneTutorial);
+continueLevelTwoButton.addEventListener("click", advanceLevel);
 tutorialDialog.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeLevelOneTutorial();
@@ -3310,6 +3379,9 @@ window.CryoCatoptricGame = Object.freeze({
   returnToMenu,
 });
 
+loadSavedLevelProgress();
 canvas.dataset.state = gameState;
-setCanvasStatus(getStateMessage());
+setCanvasStatus(levelProgressPersistenceError
+  ? `Saved level progress could not be loaded. ${getStateMessage()}`
+  : getStateMessage());
 render();
