@@ -44,6 +44,36 @@
           </div>
         </section>
       </section>
+      <section
+        class="game-result"
+        id="game-result"
+        aria-labelledby="game-result-title"
+        hidden
+      >
+        <p class="result-kicker" id="game-result-kicker"></p>
+        <h2 id="game-result-title"></h2>
+        <p class="result-message" id="game-result-message" role="status" aria-live="polite"></p>
+        <div class="result-status">
+          <span>Final game status</span>
+          <strong id="game-result-status"></strong>
+        </div>
+        <div class="result-actions">
+          <button
+            class="tutorial-button tutorial-button-primary"
+            id="restart-game"
+            type="button"
+          >
+            Restart
+          </button>
+          <button
+            class="tutorial-button tutorial-button-secondary"
+            id="result-main-menu"
+            type="button"
+          >
+            Main Menu
+          </button>
+        </div>
+      </section>
       <section class="game-hud" id="game-hud" aria-labelledby="game-hud-title" hidden>
         <div class="hud-toolbar">
           <h2 id="game-hud-title">Vault telemetry</h2>

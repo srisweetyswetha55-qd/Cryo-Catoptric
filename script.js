@@ -4,6 +4,13 @@ const { width, height } = canvas;
 const gameHeader = document.querySelector(".game-header");
 const mainMenu = document.getElementById("main-menu");
 const gameHud = document.getElementById("game-hud");
+const gameResult = document.getElementById("game-result");
+const gameResultKicker = document.getElementById("game-result-kicker");
+const gameResultTitle = document.getElementById("game-result-title");
+const gameResultMessage = document.getElementById("game-result-message");
+const gameResultStatus = document.getElementById("game-result-status");
+const restartGameButton = document.getElementById("restart-game");
+const resultMainMenuButton = document.getElementById("result-main-menu");
 const pauseGameButton = document.getElementById("pause-game");
 const hudPauseActions = document.getElementById("hud-pause-actions");
 const resumeGameButton = document.getElementById("resume-game");
@@ -1182,6 +1189,27 @@ function renderGameHud() {
     setText(hudBarrierPhase, "DISABLED");
     setText(hudBarrierDetail, "No timed barriers in this sector.");
   }
+}
+
+function renderGameResultScreen() {
+  const victory = gameState === GAME_STATES.VICTORY;
+  const gameOver = gameState === GAME_STATES.GAME_OVER;
+  gameResult.hidden = !victory && !gameOver;
+  if (!victory && !gameOver) {
+    return;
+  }
+
+  gameResult.dataset.outcome = victory ? "victory" : "game-over";
+  gameResultKicker.textContent = victory
+    ? "VAULT COMPLETION // CONFIRMED"
+    : "CRYOGENIC SYSTEM // FAILURE";
+  gameResultTitle.textContent = victory ? "Cryo Catoptric Complete" : "Game Over";
+  gameResultMessage.textContent = victory
+    ? "Both cryogenic vault levels are secure. Solar 01 and Solar 02 are online."
+    : `Level ${currentLevel} ended when the energy reserve was depleted.`;
+  gameResultStatus.textContent = victory
+    ? "VICTORY — BOTH LEVELS COMPLETE"
+    : `GAME OVER — LEVEL ${currentLevel} FAILED`;
 }
 
 function showLevelSelection() {
@@ -3298,6 +3326,7 @@ function setGameState(nextState) {
   renderLevelOneObjectives();
   renderLevelTwoObjectives();
   renderLevelCompletion();
+  renderGameResultScreen();
   renderMainMenu();
   renderLevelMenu();
   render();
@@ -3430,10 +3459,12 @@ function advanceLevel() {
 
 function winGame() {
   setGameState(GAME_STATES.VICTORY);
+  restartGameButton.focus();
 }
 
 function endGame() {
   setGameState(GAME_STATES.GAME_OVER);
+  restartGameButton.focus();
 }
 
 function returnToMenu() {
@@ -3649,6 +3680,8 @@ function handleApertureWheel(event) {
 
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
+restartGameButton.addEventListener("click", () => startGame(currentLevel));
+resultMainMenuButton.addEventListener("click", returnToMenu);
 pauseGameButton.addEventListener("click", pauseGame);
 resumeGameButton.addEventListener("click", resumeGame);
 pauseMainMenuButton.addEventListener("click", returnToMenu);
