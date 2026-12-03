@@ -93,6 +93,30 @@ const SHUTTER_ADJUSTMENT_KEYS = Object.freeze({
   "[": -1,
   "]": 1,
 });
+const ICE_OBSTACLES = Object.freeze([
+  Object.freeze({
+    id: "ice-obstacle-01",
+    x: 370,
+    y: 311,
+    radius: 12,
+    warningRadius: 30,
+    vertices: Object.freeze([
+      [-6, 8], [-11, 2], [-7, -5], [-2, -12],
+      [4, -8], [11, -3], [8, 5], [2, 11],
+    ]),
+  }),
+  Object.freeze({
+    id: "ice-obstacle-02",
+    x: 450,
+    y: 274,
+    radius: 12,
+    warningRadius: 34,
+    vertices: Object.freeze([
+      [-7, 9], [-11, 2], [-8, -5], [-2, -12],
+      [5, -8], [11, -2], [8, 6], [2, 11],
+    ]),
+  }),
+]);
 
 function polygon(points, fill, stroke) {
   context.beginPath();
@@ -574,7 +598,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 
 const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
-  [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
+  [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Ice hazards block beams and glow when a ray is nearby. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
@@ -943,6 +967,92 @@ function drawFrostValves() {
   }
 }
 
+function drawIceObstacles() {
+  const collisionCounts = new Map();
+  for (const hit of currentLightPath.obstacleHits) {
+    collisionCounts.set(hit.id, (collisionCounts.get(hit.id) ?? 0) + 1);
+  }
+  const warningIds = new Set(currentLightPath.obstacleWarnings);
+
+  for (const obstacle of ICE_OBSTACLES) {
+    const collisionCount = collisionCounts.get(obstacle.id) ?? 0;
+    const warningActive = collisionCount > 0 || warningIds.has(obstacle.id);
+    const warningPulse = (Math.sin(animationTime * 7) + 1) / 2;
+    const warningColor = collisionCount > 0 ? "#ffc17a" : "#7bf0ff";
+    const vertices = obstacle.vertices.map(([offsetX, offsetY]) => [
+      obstacle.x + offsetX,
+      obstacle.y + offsetY,
+    ]);
+
+    context.save();
+    if (warningActive) {
+      const halo = context.createRadialGradient(
+        obstacle.x,
+        obstacle.y,
+        obstacle.radius * 0.4,
+        obstacle.x,
+        obstacle.y,
+        obstacle.warningRadius + 10
+      );
+      halo.addColorStop(0, `rgba(255, 191, 122, ${0.22 + warningPulse * 0.12})`);
+      halo.addColorStop(1, "rgba(255, 191, 122, 0)");
+      context.fillStyle = halo;
+      context.fillRect(
+        obstacle.x - obstacle.warningRadius - 10,
+        obstacle.y - obstacle.warningRadius - 10,
+        (obstacle.warningRadius + 10) * 2,
+        (obstacle.warningRadius + 10) * 2
+      );
+
+      context.beginPath();
+      context.arc(
+        obstacle.x,
+        obstacle.y,
+        obstacle.radius + 6 + warningPulse * 3,
+        0,
+        Math.PI * 2
+      );
+      context.setLineDash([3, 3]);
+      context.strokeStyle = warningColor;
+      context.lineWidth = 1.5;
+      context.stroke();
+      context.setLineDash([]);
+    }
+
+    const ice = context.createLinearGradient(
+      obstacle.x - obstacle.radius,
+      obstacle.y - obstacle.radius,
+      obstacle.x + obstacle.radius,
+      obstacle.y + obstacle.radius
+    );
+    ice.addColorStop(0, "#e5fcff");
+    ice.addColorStop(0.35, "#81d8e9");
+    ice.addColorStop(1, "#286d84");
+    context.shadowColor = warningActive ? warningColor : "#5dd8ed";
+    context.shadowBlur = warningActive ? 12 + warningPulse * 8 : 5;
+    context.lineWidth = 1.5;
+    polygon(vertices, ice, warningActive ? warningColor : "rgba(175, 244, 255, 0.82)");
+    context.shadowBlur = 0;
+    line(
+      [
+        [obstacle.x, obstacle.y - obstacle.radius + 2],
+        [obstacle.x - 2, obstacle.y + 2],
+        [obstacle.x + 5, obstacle.y + obstacle.radius - 3],
+      ],
+      "rgba(235, 255, 255, 0.72)",
+      1
+    );
+    if (collisionCount > 0) {
+      context.font = "700 10px Segoe UI, Arial, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillStyle = "#fff1d4";
+      context.fillText("!", obstacle.x + obstacle.radius - 1, obstacle.y - obstacle.radius);
+    }
+    context.restore();
+  }
+}
+
 function reflectDirection(direction, normal) {
   const normalDot = direction.x * normal.x + direction.y * normal.y;
   return {
@@ -1116,6 +1226,74 @@ function findShutterCrossing(source, target) {
   };
 }
 
+function distanceToSegment(point, start, end) {
+  const deltaX = end.x - start.x;
+  const deltaY = end.y - start.y;
+  const lengthSquared = deltaX * deltaX + deltaY * deltaY;
+  const amount = lengthSquared === 0
+    ? 0
+    : Math.max(
+      0,
+      Math.min(
+        1,
+        ((point.x - start.x) * deltaX + (point.y - start.y) * deltaY) / lengthSquared
+      )
+    );
+  const closestX = start.x + deltaX * amount;
+  const closestY = start.y + deltaY * amount;
+  return Math.hypot(point.x - closestX, point.y - closestY);
+}
+
+function findNearestObstacleCollision(start, end) {
+  const deltaX = end.x - start.x;
+  const deltaY = end.y - start.y;
+  const lengthSquared = deltaX * deltaX + deltaY * deltaY;
+  if (lengthSquared === 0) {
+    return null;
+  }
+
+  let nearestCollision = null;
+  for (const obstacle of ICE_OBSTACLES) {
+    const offsetX = start.x - obstacle.x;
+    const offsetY = start.y - obstacle.y;
+    const constant = offsetX * offsetX + offsetY * offsetY - obstacle.radius ** 2;
+    let amount = 0;
+
+    if (constant > 0) {
+      const linear = 2 * (offsetX * deltaX + offsetY * deltaY);
+      const discriminant = linear ** 2 - 4 * lengthSquared * constant;
+      if (discriminant < 0) {
+        continue;
+      }
+      amount = (-linear - Math.sqrt(discriminant)) / (2 * lengthSquared);
+      if (amount < 0 || amount > 1) {
+        continue;
+      }
+    }
+
+    if (!nearestCollision || amount < nearestCollision.amount) {
+      nearestCollision = {
+        obstacle,
+        amount,
+        point: {
+          x: start.x + deltaX * amount,
+          y: start.y + deltaY * amount,
+        },
+      };
+    }
+  }
+
+  return nearestCollision;
+}
+
+function collectObstacleWarnings(start, end, warnings) {
+  for (const obstacle of ICE_OBSTACLES) {
+    if (distanceToSegment(obstacle, start, end) <= obstacle.warningRadius) {
+      warnings.add(obstacle.id);
+    }
+  }
+}
+
 function traceLightPath(surfaceOffset) {
   const [primary] = reflectors;
   const source = { x: SUNLIGHT_SOURCE.x, y: SUNLIGHT_SOURCE.y + 10 };
@@ -1132,6 +1310,8 @@ function traceLightPath(surfaceOffset) {
       shutterPassed: false,
       aperturePoint: apertureCrossing.point,
       shutterPoint: null,
+      obstacleHits: [],
+      obstacleWarnings: [],
     };
   }
 
@@ -1147,19 +1327,56 @@ function traceLightPath(surfaceOffset) {
       shutterPassed: false,
       aperturePoint: apertureCrossing.point,
       shutterPoint: shutterCrossing.point,
+      obstacleHits: [],
+      obstacleWarnings: [],
     };
   }
 
-  const segments = [{ start: source, end: firstReflection.hit, reflected: false }];
+  const segments = [];
   const receiverRays = [];
-  const reflectorHits = [{
+  const reflectorHits = [];
+  const obstacleHits = [];
+  const obstacleWarnings = new Set();
+  const firstObstacleCollision = findNearestObstacleCollision(source, firstReflection.hit);
+  const firstSegmentEnd = firstObstacleCollision
+    ? firstObstacleCollision.point
+    : firstReflection.hit;
+  collectObstacleWarnings(source, firstSegmentEnd, obstacleWarnings);
+  if (firstObstacleCollision) {
+    segments.push({
+      start: source,
+      end: firstObstacleCollision.point,
+      reflected: false,
+    });
+    obstacleHits.push({
+      id: firstObstacleCollision.obstacle.id,
+      point: firstObstacleCollision.point,
+    });
+    return {
+      segments,
+      reflectorHits,
+      receiverRays,
+      finalRay: null,
+      firstReflection: null,
+      aperturePassed: true,
+      shutterPassed: true,
+      aperturePoint: apertureCrossing.point,
+      shutterPoint: shutterCrossing.point,
+      obstacleHits,
+      obstacleWarnings: [...obstacleWarnings],
+    };
+  }
+
+  segments.push({ start: source, end: firstReflection.hit, reflected: false });
+  reflectorHits.push({
     id: primary.id,
     ...firstReflection,
-  }];
+  });
   let currentPoint = firstReflection.hit;
   let currentDirection = firstReflection.reflectedDirection;
   let currentReflector = primary;
   let reflectionCount = 1;
+  let blockedByObstacle = false;
   const maxReflections = Math.max(2, reflectors.length * 2);
 
   while (reflectionCount < maxReflections) {
@@ -1182,18 +1399,30 @@ function traceLightPath(surfaceOffset) {
       break;
     }
 
+    const obstacleCollision = findNearestObstacleCollision(currentPoint, nearestHit.point);
+    const segmentEnd = obstacleCollision ? obstacleCollision.point : nearestHit.point;
+    collectObstacleWarnings(currentPoint, segmentEnd, obstacleWarnings);
     const reflectedDirection = reflectDirection(currentDirection, nearestHit.surfaceNormal);
     const receiverRay = {
       hitX: currentPoint.x,
       hitY: currentPoint.y,
-      targetX: nearestHit.point.x,
-      targetY: nearestHit.point.y,
+      targetX: segmentEnd.x,
+      targetY: segmentEnd.y,
       reflectedDirection: currentDirection,
     };
-    segments.push({ start: currentPoint, end: nearestHit.point, reflected: true });
+    segments.push({ start: currentPoint, end: segmentEnd, reflected: true });
     if (reflectionCount >= 2) {
       receiverRays.push(receiverRay);
     }
+    if (obstacleCollision) {
+      obstacleHits.push({
+        id: obstacleCollision.obstacle.id,
+        point: obstacleCollision.point,
+      });
+      blockedByObstacle = true;
+      break;
+    }
+
     reflectorHits.push({
       id: nearestHit.reflector.id,
       point: nearestHit.point,
@@ -1208,32 +1437,48 @@ function traceLightPath(surfaceOffset) {
     reflectionCount += 1;
   }
 
-  const finalTarget = {
-    x: currentPoint.x + currentDirection.x * 380,
-    y: currentPoint.y + currentDirection.y * 380,
-  };
-  const terminalRay = {
-    hitX: currentPoint.x,
-    hitY: currentPoint.y,
-    targetX: finalTarget.x,
-    targetY: finalTarget.y,
-    reflectedDirection: currentDirection,
-  };
-  segments.push({ start: currentPoint, end: finalTarget, reflected: true });
-  if (reflectionCount >= 2) {
-    receiverRays.push(terminalRay);
+  let finalRay = null;
+  if (!blockedByObstacle) {
+    const finalTarget = {
+      x: currentPoint.x + currentDirection.x * 380,
+      y: currentPoint.y + currentDirection.y * 380,
+    };
+    const obstacleCollision = findNearestObstacleCollision(currentPoint, finalTarget);
+    const segmentEnd = obstacleCollision ? obstacleCollision.point : finalTarget;
+    collectObstacleWarnings(currentPoint, segmentEnd, obstacleWarnings);
+    const terminalRay = {
+      hitX: currentPoint.x,
+      hitY: currentPoint.y,
+      targetX: segmentEnd.x,
+      targetY: segmentEnd.y,
+      reflectedDirection: currentDirection,
+    };
+    segments.push({ start: currentPoint, end: segmentEnd, reflected: true });
+    if (reflectionCount >= 2) {
+      receiverRays.push(terminalRay);
+    }
+    if (obstacleCollision) {
+      obstacleHits.push({
+        id: obstacleCollision.obstacle.id,
+        point: obstacleCollision.point,
+      });
+    } else {
+      finalRay = reflectionCount >= 2 ? terminalRay : null;
+    }
   }
 
   return {
     segments,
     reflectorHits,
     receiverRays,
-    finalRay: reflectionCount >= 2 ? terminalRay : null,
+    finalRay,
     firstReflection,
     aperturePassed: true,
     shutterPassed: true,
     aperturePoint: apertureCrossing.point,
     shutterPoint: shutterCrossing.point,
+    obstacleHits,
+    obstacleWarnings: [...obstacleWarnings],
   };
 }
 
@@ -1265,6 +1510,8 @@ function calculateLightPath() {
     finalRay: centralPath.finalRay,
     aperturePassedPaths: paths.filter((path) => path.aperturePassed).length,
     shutterPassedPaths: paths.filter((path) => path.shutterPassed).length,
+    obstacleHits: paths.flatMap((path) => path.obstacleHits),
+    obstacleWarnings: [...new Set(paths.flatMap((path) => path.obstacleWarnings))],
   };
 }
 
@@ -1489,6 +1736,7 @@ function render() {
     drawParabolicReflector(context, reflector);
   }
   drawLightRays(currentLightPath);
+  drawIceObstacles();
   drawShutter();
   drawFrostValves();
   for (const reflector of reflectors) {
@@ -1992,6 +2240,15 @@ window.CryoCatoptricGame = Object.freeze({
     maxAngle: valve.maxAngle,
     controls: valve.controls,
     flowing: isFrostValveFlowing(valve),
+  })),
+  getIceObstacleStates: () => ICE_OBSTACLES.map((obstacle) => ({
+    id: obstacle.id,
+    x: obstacle.x,
+    y: obstacle.y,
+    radius: obstacle.radius,
+    warningRadius: obstacle.warningRadius,
+    blockingRays: currentLightPath.obstacleHits.filter((hit) => hit.id === obstacle.id).length,
+    warning: currentLightPath.obstacleWarnings.includes(obstacle.id),
   })),
   getReflectorAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.angle,
   getReflectorTargetAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.targetAngle,
