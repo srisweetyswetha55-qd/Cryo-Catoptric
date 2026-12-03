@@ -25,6 +25,22 @@
           Your browser does not support HTML5 Canvas.
         </canvas>
       </section>
+      <dialog
+        class="tutorial-dialog"
+        id="level-one-tutorial"
+        aria-labelledby="tutorial-title"
+        aria-describedby="tutorial-instruction"
+      >
+        <p class="tutorial-kicker">LEVEL 01 // GUIDED TRAINING</p>
+        <h2 id="tutorial-title"></h2>
+        <p class="tutorial-progress" id="tutorial-progress" aria-live="polite"></p>
+        <p class="tutorial-instruction" id="tutorial-instruction"></p>
+        <div class="tutorial-actions">
+          <button class="tutorial-button tutorial-button-secondary" id="tutorial-back" type="button">Back</button>
+          <button class="tutorial-button tutorial-button-secondary" id="tutorial-skip" type="button">Skip tutorial</button>
+          <button class="tutorial-button tutorial-button-primary" id="tutorial-next" type="button">Continue</button>
+        </div>
+      </dialog>
       <p class="visually-hidden" id="game-status" aria-live="polite" aria-atomic="true"></p>
     </main>
   </body>

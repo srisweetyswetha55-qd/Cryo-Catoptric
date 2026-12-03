@@ -122,6 +122,107 @@ h1 {
   border: 0;
 }
 
+.tutorial-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: 560px;
+  padding: clamp(22px, 5vw, 36px);
+  border: 1px solid rgba(104, 232, 249, 0.72);
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 50% 0, rgba(33, 161, 197, 0.18), transparent 68%),
+    #071722;
+  color: #d7f8ff;
+  box-shadow: 0 0 42px rgba(20, 193, 224, 0.24), inset 0 0 24px rgba(29, 151, 178, 0.08);
+}
+
+.tutorial-dialog::backdrop {
+  background: rgba(1, 8, 14, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.tutorial-kicker {
+  margin: 0 0 12px;
+  color: #6de6f8;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+.tutorial-dialog h2 {
+  margin: 0;
+  color: #f0fcff;
+  font-size: clamp(1.35rem, 4vw, 1.8rem);
+  font-weight: 650;
+}
+
+.tutorial-progress {
+  margin: 12px 0 18px;
+  color: #77ccdb;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tutorial-instruction {
+  min-height: 5.5em;
+  margin: 0;
+  color: #c7e8ef;
+  font-size: 1rem;
+  line-height: 1.65;
+  text-align: left;
+}
+
+.tutorial-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.tutorial-button {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.tutorial-button:focus-visible {
+  outline: 2px solid #b6f8ff;
+  outline-offset: 3px;
+}
+
+.tutorial-button-secondary {
+  border-color: rgba(104, 194, 212, 0.4);
+  background: rgba(12, 39, 53, 0.88);
+  color: #b7e9f1;
+}
+
+.tutorial-button-secondary:hover:not(:disabled) {
+  border-color: rgba(104, 232, 249, 0.75);
+  background: rgba(22, 65, 81, 0.95);
+}
+
+.tutorial-button-secondary:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.tutorial-button-primary {
+  background: #54dff4;
+  color: #06202b;
+}
+
+.tutorial-button-primary:hover {
+  background: #a4f3fc;
+}
+
 @media (max-width: 480px) {
   body {
     padding: 20px 14px;
@@ -130,5 +231,13 @@ h1 {
   .eyebrow {
     font-size: 0.58rem;
     letter-spacing: 0.16em;
+  }
+
+  .tutorial-actions {
+    flex-wrap: wrap;
+  }
+
+  .tutorial-button {
+    flex: 1 1 auto;
   }
 }

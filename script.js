@@ -1,6 +1,32 @@
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
 const { width, height } = canvas;
+const tutorialDialog = document.getElementById("level-one-tutorial");
+const tutorialTitle = document.getElementById("tutorial-title");
+const tutorialProgress = document.getElementById("tutorial-progress");
+const tutorialInstruction = document.getElementById("tutorial-instruction");
+const tutorialBackButton = document.getElementById("tutorial-back");
+const tutorialSkipButton = document.getElementById("tutorial-skip");
+const tutorialNextButton = document.getElementById("tutorial-next");
+const LEVEL_ONE_TUTORIAL_STEPS = Object.freeze([
+  Object.freeze({
+    title: "Move and select",
+    instruction: "There is no walking character in this puzzle. Move the cursor over the vault to aim the selected reflector, and click near a reflector to select it.",
+  }),
+  Object.freeze({
+    title: "Rotate the reflectors",
+    instruction: "Use A/D to rotate Reflector 01 and the left/right arrow keys to rotate Reflector 02. Small adjustments make it easier to guide the beam.",
+  }),
+  Object.freeze({
+    title: "Align the sunlight",
+    instruction: "The sunlight starts with the aperture and shutter open. Aim the warm incoming ray at a reflector; the cyan ray shows where the reflected light travels.",
+  }),
+  Object.freeze({
+    title: "Activate Solar 01",
+    instruction: "Guide the beam from one reflector to the other, then onto Solar 01. Keep the cyan ray aligned until the receiver's charge ring fills and it activates.",
+  }),
+]);
+let tutorialStepIndex = 0;
 const REFLECTOR_LAYOUT = Object.freeze([
   Object.freeze({
     id: "reflector-01",
@@ -713,6 +739,52 @@ function getStateMessage(state = gameState) {
   return STATE_MESSAGES[state];
 }
 
+function renderTutorialStep() {
+  const step = LEVEL_ONE_TUTORIAL_STEPS[tutorialStepIndex];
+  tutorialTitle.textContent = step.title;
+  tutorialInstruction.textContent = step.instruction;
+  tutorialProgress.textContent = `Step ${tutorialStepIndex + 1} of ${LEVEL_ONE_TUTORIAL_STEPS.length}`;
+  tutorialBackButton.disabled = tutorialStepIndex === 0;
+  tutorialNextButton.textContent = tutorialStepIndex === LEVEL_ONE_TUTORIAL_STEPS.length - 1
+    ? "Begin Level 1"
+    : "Continue";
+}
+
+function openLevelOneTutorial() {
+  tutorialStepIndex = 0;
+  renderTutorialStep();
+  tutorialDialog.showModal();
+  tutorialNextButton.focus();
+}
+
+function closeLevelOneTutorial() {
+  if (!tutorialDialog.open) {
+    return;
+  }
+  tutorialDialog.close();
+  canvas.focus();
+  setCanvasStatus(getStateMessage());
+  render();
+  startGameLoop();
+}
+
+function advanceTutorial() {
+  if (tutorialStepIndex === LEVEL_ONE_TUTORIAL_STEPS.length - 1) {
+    closeLevelOneTutorial();
+    return;
+  }
+  tutorialStepIndex += 1;
+  renderTutorialStep();
+}
+
+function goBackTutorial() {
+  if (tutorialStepIndex === 0) {
+    return;
+  }
+  tutorialStepIndex -= 1;
+  renderTutorialStep();
+}
+
 const canvasStatus = document.getElementById("game-status");
 let gameState = GAME_STATES.MENU;
 let currentLevel = 1;
@@ -807,7 +879,7 @@ const iceMotes = Array.from({ length: 22 }, (_, index) => ({
 }));
 
 function update(deltaTime) {
-  if (gameState !== GAME_STATES.PLAYING) {
+  if (gameState !== GAME_STATES.PLAYING || tutorialDialog.open) {
     return;
   }
 
@@ -2593,7 +2665,7 @@ function updateCollisionAnnouncement() {
 
 function runGameLoop(timestamp) {
   animationFrameId = null;
-  if (gameState !== GAME_STATES.PLAYING) {
+  if (gameState !== GAME_STATES.PLAYING || tutorialDialog.open) {
     previousFrameTime = null;
     return;
   }
@@ -2774,6 +2846,7 @@ function startGame() {
   }
   currentLightPath = calculateLightPath();
   setGameState(GAME_STATES.PLAYING);
+  openLevelOneTutorial();
 }
 
 function pauseGame() {
@@ -2895,6 +2968,13 @@ function selectReflector(index) {
 
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
+  if (tutorialDialog.open) {
+    if (key === "escape") {
+      event.preventDefault();
+      closeLevelOneTutorial();
+    }
+    return;
+  }
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
   const frostValveControl = currentLevel === 1 ? null : FROST_VALVE_ROTATION_KEYS[key];
   const apertureRotationDirection = APERTURE_ROTATION_KEYS[key];
@@ -3018,6 +3098,13 @@ function handleApertureWheel(event) {
 
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
+tutorialNextButton.addEventListener("click", advanceTutorial);
+tutorialBackButton.addEventListener("click", goBackTutorial);
+tutorialSkipButton.addEventListener("click", closeLevelOneTutorial);
+tutorialDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeLevelOneTutorial();
+});
 canvas.addEventListener("pointermove", handlePointerMove);
 canvas.addEventListener("pointerdown", handlePointerDown);
 canvas.addEventListener("wheel", handleApertureWheel, { passive: false });
