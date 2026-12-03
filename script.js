@@ -40,7 +40,14 @@ const APERTURE_GEOMETRY = Object.freeze({
   maxWidth: 120,
   defaultWidth: 80,
   adjustmentStep: 8,
+  minAngle: -Math.PI / 4,
+  maxAngle: Math.PI / 4,
+  rotationSpeed: Math.PI * 0.6,
   frameHeight: 42,
+});
+const APERTURE_ROTATION_KEYS = Object.freeze({
+  q: "left",
+  e: "right",
 });
 
 function polygon(points, fill, stroke) {
@@ -522,7 +529,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 
 const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
-  [GAME_STATES.PLAYING]: "Up/down arrows or the mouse wheel over the aperture adjust its opening. A/D rotate reflector 1; left/right arrows rotate reflector 2. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
+  [GAME_STATES.PLAYING]: "Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. A/D rotate reflector 1; left/right arrows rotate reflector 2. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
@@ -536,6 +543,9 @@ let animationFrameId = null;
 let previousFrameTime = null;
 let animationTime = 0;
 let apertureWidth = APERTURE_GEOMETRY.defaultWidth;
+let apertureAngle = 0;
+let targetApertureAngle = 0;
+const apertureRotationInput = { left: false, right: false };
 const reflectors = REFLECTOR_LAYOUT.map((layout) => ({
   ...layout,
   angle: 0,
@@ -604,6 +614,20 @@ function update(deltaTime) {
     }
   }
 
+  const apertureDirection = Number(apertureRotationInput.right)
+    - Number(apertureRotationInput.left);
+  targetApertureAngle = Math.max(
+    APERTURE_GEOMETRY.minAngle,
+    Math.min(
+      APERTURE_GEOMETRY.maxAngle,
+      targetApertureAngle + apertureDirection * APERTURE_GEOMETRY.rotationSpeed * deltaTime
+    )
+  );
+  apertureAngle += (targetApertureAngle - apertureAngle) * rotationStep;
+  if (Math.abs(targetApertureAngle - apertureAngle) < 0.0001) {
+    apertureAngle = targetApertureAngle;
+  }
+
   currentLightPath = calculateLightPath();
   updateReceiverStates(currentLightPath, deltaTime);
 
@@ -666,14 +690,16 @@ function drawSunlightSource() {
 
 function drawAperture() {
   const { centerX, y, maxWidth, frameHeight } = APERTURE_GEOMETRY;
-  const frameLeft = centerX - maxWidth / 2;
-  const frameTop = y - frameHeight / 2;
-  const openingLeft = centerX - apertureWidth / 2;
-  const openingRight = centerX + apertureWidth / 2;
+  const frameLeft = -maxWidth / 2;
+  const frameTop = -frameHeight / 2;
+  const openingLeft = -apertureWidth / 2;
+  const openingRight = apertureWidth / 2;
   const transmitting = currentLightPath.aperturePassedPaths > 0;
   const boundaryColor = transmitting ? "#78efff" : "#438b9f";
 
   context.save();
+  context.translate(centerX, y);
+  context.rotate(apertureAngle);
   context.fillStyle = "rgba(3, 13, 22, 0.94)";
   context.fillRect(frameLeft, frameTop, maxWidth, frameHeight);
   context.fillStyle = "rgba(22, 58, 74, 0.96)";
@@ -694,12 +720,6 @@ function drawAperture() {
   context.lineTo(openingRight, frameTop + frameHeight + 4);
   context.stroke();
   context.shadowBlur = 0;
-
-  context.fillStyle = "rgba(182, 244, 252, 0.84)";
-  context.font = "600 8px Segoe UI, Arial, sans-serif";
-  context.textAlign = "center";
-  context.textBaseline = "bottom";
-  context.fillText("ADJUSTABLE APERTURE", centerX, frameTop - 5);
   context.restore();
 }
 
@@ -807,23 +827,47 @@ function findReflectorIntersection(origin, direction, reflector) {
 }
 
 function findApertureCrossing(source, target) {
-  const verticalDistance = target.y - source.y;
-  if (Math.abs(verticalDistance) < 1e-10) {
-    return { point: null, passes: true };
-  }
-
-  const amount = (APERTURE_GEOMETRY.y - source.y) / verticalDistance;
-  if (amount < 0 || amount > 1) {
-    return { point: null, passes: true };
-  }
-
-  const point = {
-    x: source.x + (target.x - source.x) * amount,
-    y: APERTURE_GEOMETRY.y,
+  const direction = { x: target.x - source.x, y: target.y - source.y };
+  const axis = { x: Math.cos(apertureAngle), y: Math.sin(apertureAngle) };
+  const normal = { x: -axis.y, y: axis.x };
+  const fromSource = {
+    x: APERTURE_GEOMETRY.centerX - source.x,
+    y: APERTURE_GEOMETRY.y - source.y,
   };
+  const divisor = direction.x * normal.x + direction.y * normal.y;
+
+  if (Math.abs(divisor) < 1e-10) {
+    const lengthSquared = direction.x ** 2 + direction.y ** 2;
+    if (lengthSquared < 1e-10) {
+      return { point: source, passes: false };
+    }
+    const projection = (
+      fromSource.x * direction.x + fromSource.y * direction.y
+    ) / lengthSquared;
+    const amount = Math.max(0, Math.min(1, projection));
+    return {
+      point: {
+        x: source.x + direction.x * amount,
+        y: source.y + direction.y * amount,
+      },
+      passes: false,
+    };
+  }
+
+  const amount = (fromSource.x * normal.x + fromSource.y * normal.y) / divisor;
+  const clampedAmount = Math.max(0, Math.min(1, amount));
+  const point = {
+    x: source.x + direction.x * clampedAmount,
+    y: source.y + direction.y * clampedAmount,
+  };
+  if (amount < 0 || amount > 1) {
+    return { point, passes: false };
+  }
+  const openingOffset = (point.x - APERTURE_GEOMETRY.centerX) * axis.x
+    + (point.y - APERTURE_GEOMETRY.y) * axis.y;
   return {
     point,
-    passes: Math.abs(point.x - APERTURE_GEOMETRY.centerX) <= apertureWidth / 2,
+    passes: Math.abs(openingOffset) <= apertureWidth / 2,
   };
 }
 
@@ -1224,16 +1268,17 @@ function drawReflectorLabel(reflector) {
 
 function drawApertureStatus() {
   const percentOpen = Math.round(apertureWidth / APERTURE_GEOMETRY.maxWidth * 100);
+  const angleDegrees = Math.round(apertureAngle * 180 / Math.PI);
   context.fillStyle = "rgba(4, 17, 26, 0.84)";
-  context.fillRect(18, 100, 190, 20);
+  context.fillRect(18, 100, 220, 20);
   context.strokeStyle = "rgba(101, 225, 243, 0.42)";
-  context.strokeRect(18, 100, 190, 20);
+  context.strokeRect(18, 100, 220, 20);
   context.font = "600 10px Segoe UI, Arial, sans-serif";
   context.fillStyle = "#b5f5ff";
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(
-    `APERTURE  ${percentOpen}%  ${currentLightPath.aperturePassedPaths}/${LIGHT_RAY_OFFSETS.length} RAYS`,
+    `APERTURE ${percentOpen}%  ${angleDegrees}°  ${currentLightPath.aperturePassedPaths}/${LIGHT_RAY_OFFSETS.length} RAYS`,
     28,
     110
   );
@@ -1285,6 +1330,8 @@ function stopGameLoop() {
     reflector.rotationInput.left = false;
     reflector.rotationInput.right = false;
   }
+  apertureRotationInput.left = false;
+  apertureRotationInput.right = false;
 }
 
 function drawCenteredText(text, y, font, color) {
@@ -1308,9 +1355,8 @@ function drawStateOverlay() {
     context.fillText(`SECTOR ${String(currentLevel).padStart(2, "0")}`, 30, 32);
     context.textAlign = "right";
     context.fillStyle = "rgba(198, 239, 247, 0.76)";
-    context.font = "600 9px Segoe UI, Arial, sans-serif";
     context.font = "600 8px Segoe UI, Arial, sans-serif";
-    context.fillText("↑/↓ APERTURE  •  A/D: R1  •  ←/→: R2  •  1/2 SELECT  •  MOUSE AIM  •  ESC PAUSE", width - 20, 32);
+    context.fillText("↑/↓ SIZE  •  Q/E APERTURE  •  A/D R1  •  ←/→ R2  •  1/2 SELECT  •  MOUSE AIM  •  ESC PAUSE", width - 20, 32);
     return;
   }
 
@@ -1392,6 +1438,10 @@ function startGame() {
   }
   currentLevel = 1;
   apertureWidth = APERTURE_GEOMETRY.defaultWidth;
+  apertureAngle = 0;
+  targetApertureAngle = 0;
+  apertureRotationInput.left = false;
+  apertureRotationInput.right = false;
   selectedReflectorIndex = 0;
   for (const reflector of reflectors) {
     reflector.angle = 0;
@@ -1467,16 +1517,20 @@ function selectReflector(index) {
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
+  const apertureRotationDirection = APERTURE_ROTATION_KEYS[key];
   const apertureDirection = key === "arrowup" ? 1 : key === "arrowdown" ? -1 : 0;
   const isSelectionKey = key === "1" || key === "2";
   const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r"
-    || key === "m" || isSelectionKey || Boolean(rotationControl) || apertureDirection !== 0;
+    || key === "m" || isSelectionKey || Boolean(rotationControl)
+    || Boolean(apertureRotationDirection) || apertureDirection !== 0;
   if (isActionKey) {
     event.preventDefault();
   }
 
   if (gameState === GAME_STATES.PLAYING && apertureDirection !== 0) {
     adjustAperture(apertureDirection);
+  } else if (gameState === GAME_STATES.PLAYING && apertureRotationDirection) {
+    apertureRotationInput[apertureRotationDirection] = true;
   } else if (gameState === GAME_STATES.PLAYING && rotationControl) {
     selectReflector(rotationControl.reflectorIndex);
     reflectors[rotationControl.reflectorIndex].rotationInput[rotationControl.direction] = true;
@@ -1506,8 +1560,12 @@ function handleKeyDown(event) {
 function handleKeyUp(event) {
   const key = event.key.toLowerCase();
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
+  const apertureRotationDirection = APERTURE_ROTATION_KEYS[key];
   if (rotationControl) {
     reflectors[rotationControl.reflectorIndex].rotationInput[rotationControl.direction] = false;
+  }
+  if (apertureRotationDirection) {
+    apertureRotationInput[apertureRotationDirection] = false;
   }
 }
 
@@ -1587,6 +1645,10 @@ window.CryoCatoptricGame = Object.freeze({
     minWidth: APERTURE_GEOMETRY.minWidth,
     maxWidth: APERTURE_GEOMETRY.maxWidth,
     percentOpen: Math.round(apertureWidth / APERTURE_GEOMETRY.maxWidth * 100),
+    angle: apertureAngle,
+    targetAngle: targetApertureAngle,
+    minAngle: APERTURE_GEOMETRY.minAngle,
+    maxAngle: APERTURE_GEOMETRY.maxAngle,
     passingRays: currentLightPath.aperturePassedPaths,
   }),
   selectReflector: (id) => {
