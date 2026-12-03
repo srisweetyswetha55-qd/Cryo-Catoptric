@@ -31,6 +31,36 @@ const REFLECTOR_ROTATION_KEYS = Object.freeze({
   arrowleft: Object.freeze({ reflectorIndex: 1, direction: "left" }),
   arrowright: Object.freeze({ reflectorIndex: 1, direction: "right" }),
 });
+const FROST_VALVE_LAYOUT = Object.freeze([
+  Object.freeze({
+    id: "frost-valve-01",
+    label: "FROST VALVE 01",
+    reflectorId: REFLECTOR_LAYOUT[0].id,
+    centerX: 188,
+    centerY: 390,
+    radius: 21,
+    minAngle: REFLECTOR_LAYOUT[0].minAngle,
+    maxAngle: REFLECTOR_LAYOUT[0].maxAngle,
+    controls: "Z/X",
+  }),
+  Object.freeze({
+    id: "frost-valve-02",
+    label: "FROST VALVE 02",
+    reflectorId: REFLECTOR_LAYOUT[1].id,
+    centerX: 612,
+    centerY: 390,
+    radius: 21,
+    minAngle: REFLECTOR_LAYOUT[1].minAngle,
+    maxAngle: REFLECTOR_LAYOUT[1].maxAngle,
+    controls: "C/V",
+  }),
+]);
+const FROST_VALVE_ROTATION_KEYS = Object.freeze({
+  z: Object.freeze({ valveIndex: 0, direction: "left" }),
+  x: Object.freeze({ valveIndex: 0, direction: "right" }),
+  c: Object.freeze({ valveIndex: 1, direction: "left" }),
+  v: Object.freeze({ valveIndex: 1, direction: "right" }),
+});
 const SUNLIGHT_SOURCE = Object.freeze({ x: width / 2, y: 110 });
 const LIGHT_RAY_OFFSETS = Object.freeze([-6, 0, 6]);
 const APERTURE_GEOMETRY = Object.freeze({
@@ -523,6 +553,7 @@ const GAME_STATES = Object.freeze({
 
 const REFLECTOR_ROTATION_SPEED = Math.PI * 0.75;
 const REFLECTOR_SMOOTHING = 14;
+const FROST_VALVE_ROTATION_SPEED = Math.PI * 0.6;
 const RECEIVER_CHARGE_DURATION = 0.6;
 const RECEIVER_CHARGE_DECAY = 0.25;
 const RECEIVER_INCIDENCE_LIMIT = -Math.cos(Math.PI / 4);
@@ -543,7 +574,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 
 const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
-  [GAME_STATES.PLAYING]: "Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. A/D rotate reflector 1; left/right arrows rotate reflector 2. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
+  [GAME_STATES.PLAYING]: "Z/X rotate frost valve 1 and drive reflector 1; C/V rotate frost valve 2 and drive reflector 2. A/D and left/right also rotate the reflectors. Q/E rotate the aperture; up/down arrows or the mouse wheel over it adjust the opening. S toggles the shutter; [ and ] adjust its opening. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
@@ -563,6 +594,12 @@ const apertureRotationInput = { left: false, right: false };
 let shutterOpening = SHUTTER_GEOMETRY.defaultOpening;
 let targetShutterOpening = SHUTTER_GEOMETRY.defaultOpening;
 const reflectors = REFLECTOR_LAYOUT.map((layout) => ({
+  ...layout,
+  angle: 0,
+  targetAngle: 0,
+  rotationInput: { left: false, right: false },
+}));
+const frostValves = FROST_VALVE_LAYOUT.map((layout) => ({
   ...layout,
   angle: 0,
   targetAngle: 0,
@@ -615,19 +652,26 @@ function update(deltaTime) {
 
   const rotationStep = 1 - Math.exp(-REFLECTOR_SMOOTHING * deltaTime);
   for (const reflector of reflectors) {
-    const rotationDirection = Number(reflector.rotationInput.right)
+    const valve = frostValves.find((candidate) => candidate.reflectorId === reflector.id);
+    const reflectorDirection = Number(reflector.rotationInput.right)
       - Number(reflector.rotationInput.left);
+    const valveDirection = Number(valve.rotationInput.right)
+      - Number(valve.rotationInput.left);
     reflector.targetAngle = Math.max(
       reflector.minAngle,
       Math.min(
         reflector.maxAngle,
-        reflector.targetAngle + rotationDirection * REFLECTOR_ROTATION_SPEED * deltaTime
+        reflector.targetAngle
+          + reflectorDirection * REFLECTOR_ROTATION_SPEED * deltaTime
+          + valveDirection * FROST_VALVE_ROTATION_SPEED * deltaTime
       )
     );
     reflector.angle += (reflector.targetAngle - reflector.angle) * rotationStep;
     if (Math.abs(reflector.targetAngle - reflector.angle) < 0.0001) {
       reflector.angle = reflector.targetAngle;
     }
+    valve.targetAngle = reflector.targetAngle;
+    valve.angle = reflector.angle;
   }
 
   const apertureDirection = Number(apertureRotationInput.right)
@@ -796,6 +840,107 @@ function drawShutter() {
     centerX,
     y - halfFrameHeight - 4
   );
+}
+
+function isFrostValveFlowing(valve) {
+  return currentLightPath.paths.some((path) => path.reflectorHits.some(
+    (hit) => hit.id === valve.reflectorId
+  ));
+}
+
+function drawFrostValves() {
+  for (const valve of frostValves) {
+    const reflector = reflectors.find(
+      (candidate) => candidate.id === valve.reflectorId
+    );
+    const side = Math.sign(reflector.centerX - valve.centerX);
+    const anchorX = reflector.centerX - side * 68;
+    const anchorY = reflector.vertexY + 85;
+    const flowing = isFrostValveFlowing(valve);
+    const statusColor = flowing ? "#7af2ff" : "#537f8e";
+    const { centerX, centerY, radius } = valve;
+
+    context.save();
+    context.beginPath();
+    context.moveTo(centerX + side * radius, centerY);
+    context.lineTo(anchorX, anchorY);
+    context.strokeStyle = "rgba(54, 118, 139, 0.9)";
+    context.lineWidth = 6;
+    context.stroke();
+    context.strokeStyle = "rgba(112, 225, 241, 0.72)";
+    context.lineWidth = 1.5;
+    context.stroke();
+
+    context.beginPath();
+    context.arc(centerX, centerY, radius + 4, 0, Math.PI * 2);
+    context.fillStyle = "#0b2231";
+    context.fill();
+    context.strokeStyle = "rgba(92, 175, 197, 0.8)";
+    context.lineWidth = 2;
+    context.stroke();
+
+    context.translate(centerX, centerY);
+    context.rotate(valve.angle);
+    const wheelGradient = context.createRadialGradient(0, 0, 2, 0, 0, radius);
+    wheelGradient.addColorStop(0, "#274c5b");
+    wheelGradient.addColorStop(0.7, "#163747");
+    wheelGradient.addColorStop(1, "#0b202e");
+    context.beginPath();
+    context.arc(0, 0, radius, 0, Math.PI * 2);
+    context.fillStyle = wheelGradient;
+    context.fill();
+    context.strokeStyle = statusColor;
+    context.shadowColor = statusColor;
+    context.shadowBlur = flowing ? 12 : 4;
+    context.lineWidth = 2;
+    context.stroke();
+    context.shadowBlur = 0;
+
+    for (let spoke = 0; spoke < 6; spoke += 1) {
+      const angle = spoke * Math.PI / 3;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * 6, Math.sin(angle) * 6);
+      context.lineTo(Math.cos(angle) * (radius - 4), Math.sin(angle) * (radius - 4));
+      context.strokeStyle = "rgba(154, 224, 236, 0.68)";
+      context.lineWidth = 2;
+      context.stroke();
+    }
+
+    context.beginPath();
+    context.moveTo(0, -5);
+    context.lineTo(0, -radius + 4);
+    context.strokeStyle = "#e0fcff";
+    context.lineWidth = 3;
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 0, 5, 0, Math.PI * 2);
+    context.fillStyle = "#8de8f4";
+    context.fill();
+    context.restore();
+
+    context.beginPath();
+    context.arc(centerX, centerY - radius - 5, 3, 0, Math.PI * 2);
+    context.fillStyle = statusColor;
+    context.shadowColor = statusColor;
+    context.shadowBlur = flowing ? 10 : 2;
+    context.fill();
+    context.shadowBlur = 0;
+    context.font = "600 8px Segoe UI, Arial, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "top";
+    context.fillStyle = flowing ? "#b9fbff" : "#7bc9d9";
+    context.fillText(
+      `${valve.label}  ${flowing ? "FLOW" : "IDLE"}`,
+      centerX,
+      centerY + radius + 6
+    );
+    const angleDegrees = Math.round(valve.angle * 180 / Math.PI);
+    context.fillText(
+      `${valve.controls}  ${angleDegrees}°`,
+      centerX,
+      centerY + radius + 17
+    );
+  }
 }
 
 function reflectDirection(direction, normal) {
@@ -1345,6 +1490,7 @@ function render() {
   }
   drawLightRays(currentLightPath);
   drawShutter();
+  drawFrostValves();
   for (const reflector of reflectors) {
     drawRotationHub(context, reflector);
     drawReflectorLabel(reflector);
@@ -1471,6 +1617,10 @@ function stopGameLoop() {
     reflector.rotationInput.left = false;
     reflector.rotationInput.right = false;
   }
+  for (const valve of frostValves) {
+    valve.rotationInput.left = false;
+    valve.rotationInput.right = false;
+  }
   apertureRotationInput.left = false;
   apertureRotationInput.right = false;
 }
@@ -1497,7 +1647,7 @@ function drawStateOverlay() {
     context.textAlign = "right";
     context.fillStyle = "rgba(198, 239, 247, 0.76)";
     context.font = "600 8px Segoe UI, Arial, sans-serif";
-    context.fillText("↑/↓ SIZE • Q/E APERTURE • S SHUTTER • [/] OPENING • A/D R1 • ←/→ R2 • 1/2 SELECT • ESC PAUSE", width - 120, 32);
+    context.fillText("↑/↓ SIZE • Q/E APERTURE • S SHUTTER • [/] OPEN • Z/X V1 • C/V V2 • A/D R1 • ←/→ R2 • 1/2 SELECT • ESC PAUSE", width - 120, 32);
     return;
   }
 
@@ -1589,6 +1739,12 @@ function startGame() {
   for (const reflector of reflectors) {
     reflector.angle = 0;
     reflector.targetAngle = 0;
+  }
+  for (const valve of frostValves) {
+    valve.angle = 0;
+    valve.targetAngle = 0;
+    valve.rotationInput.left = false;
+    valve.rotationInput.right = false;
   }
   for (const receiver of receivers) {
     receiver.charge = 0;
@@ -1691,12 +1847,13 @@ function selectReflector(index) {
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
+  const frostValveControl = FROST_VALVE_ROTATION_KEYS[key];
   const apertureRotationDirection = APERTURE_ROTATION_KEYS[key];
   const shutterAdjustment = SHUTTER_ADJUSTMENT_KEYS[key];
   const apertureDirection = key === "arrowup" ? 1 : key === "arrowdown" ? -1 : 0;
   const isSelectionKey = key === "1" || key === "2";
   const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r"
-    || key === "m" || isSelectionKey || Boolean(rotationControl)
+    || key === "m" || isSelectionKey || Boolean(rotationControl) || Boolean(frostValveControl)
     || Boolean(apertureRotationDirection) || apertureDirection !== 0
     || key === "s" || typeof shutterAdjustment === "number";
   if (isActionKey) {
@@ -1707,6 +1864,9 @@ function handleKeyDown(event) {
     adjustAperture(apertureDirection);
   } else if (gameState === GAME_STATES.PLAYING && apertureRotationDirection) {
     apertureRotationInput[apertureRotationDirection] = true;
+  } else if (gameState === GAME_STATES.PLAYING && frostValveControl) {
+    selectReflector(frostValveControl.valveIndex);
+    frostValves[frostValveControl.valveIndex].rotationInput[frostValveControl.direction] = true;
   } else if (gameState === GAME_STATES.PLAYING && key === "s" && !event.repeat) {
     toggleShutter();
   } else if (gameState === GAME_STATES.PLAYING && typeof shutterAdjustment === "number") {
@@ -1740,12 +1900,17 @@ function handleKeyDown(event) {
 function handleKeyUp(event) {
   const key = event.key.toLowerCase();
   const rotationControl = REFLECTOR_ROTATION_KEYS[key];
+  const frostValveControl = FROST_VALVE_ROTATION_KEYS[key];
   const apertureRotationDirection = APERTURE_ROTATION_KEYS[key];
   if (rotationControl) {
     reflectors[rotationControl.reflectorIndex].rotationInput[rotationControl.direction] = false;
   }
   if (apertureRotationDirection) {
     apertureRotationInput[apertureRotationDirection] = false;
+  }
+  if (frostValveControl) {
+    frostValves[frostValveControl.valveIndex]
+      .rotationInput[frostValveControl.direction] = false;
   }
 }
 
@@ -1817,6 +1982,16 @@ window.CryoCatoptricGame = Object.freeze({
     targetAngle,
     minAngle,
     maxAngle,
+  })),
+  getFrostValves: () => frostValves.map((valve) => ({
+    id: valve.id,
+    reflectorId: valve.reflectorId,
+    angle: valve.angle,
+    targetAngle: valve.targetAngle,
+    minAngle: valve.minAngle,
+    maxAngle: valve.maxAngle,
+    controls: valve.controls,
+    flowing: isFrostValveFlowing(valve),
   })),
   getReflectorAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.angle,
   getReflectorTargetAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.targetAngle,
