@@ -5,7 +5,7 @@ const REFLECTOR_LAYOUT = Object.freeze([
   Object.freeze({
     id: "reflector-01",
     label: "REFLECTOR 01",
-    centerX: 300,
+    centerX: 280,
     vertexY: 322,
     rimY: 270,
     halfWidth: 78,
@@ -16,13 +16,13 @@ const REFLECTOR_LAYOUT = Object.freeze([
   Object.freeze({
     id: "reflector-02",
     label: "REFLECTOR 02",
-    centerX: 490,
+    centerX: 510,
     vertexY: 322,
     rimY: 270,
     halfWidth: 78,
     hitOffset: -24,
-    minAngle: -Math.PI / 3,
-    maxAngle: Math.PI / 3,
+    minAngle: -7 * Math.PI / 18,
+    maxAngle: 7 * Math.PI / 18,
   }),
 ]);
 const REFLECTOR_ROTATION_KEYS = Object.freeze({
@@ -32,6 +32,7 @@ const REFLECTOR_ROTATION_KEYS = Object.freeze({
   arrowright: Object.freeze({ reflectorIndex: 1, direction: "right" }),
 });
 const SUNLIGHT_SOURCE = Object.freeze({ x: width / 2, y: 110 });
+const LIGHT_RAY_OFFSETS = Object.freeze([-6, 0, 6]);
 
 function polygon(points, fill, stroke) {
   context.beginPath();
@@ -536,8 +537,8 @@ const receivers = [
   {
     id: "solar-01",
     label: "SOLAR 01",
-    x: 185,
-    y: 234,
+    x: 400,
+    y: 300,
     normalX: 1,
     normalY: 0,
     activationRadius: 20,
@@ -549,7 +550,7 @@ const receivers = [
   {
     id: "solar-02",
     label: "SOLAR 02",
-    x: 600,
+    x: 610,
     y: 250,
     normalX: -1,
     normalY: 0,
@@ -744,6 +745,7 @@ function findReflectorIntersection(origin, direction, reflector) {
     }
 
     return {
+      distance,
       point: {
         x: origin.x + direction.x * distance,
         y: origin.y + direction.y * distance,
@@ -755,82 +757,116 @@ function findReflectorIntersection(origin, direction, reflector) {
   return null;
 }
 
-function calculateLightPath() {
-  const [primary, secondary] = reflectors;
+function traceLightPath(surfaceOffset) {
+  const [primary] = reflectors;
   const source = { x: SUNLIGHT_SOURCE.x, y: SUNLIGHT_SOURCE.y + 10 };
-  const firstReflection = calculateReflection(primary, source, primary.hitOffset);
-  const primaryHit = firstReflection.hit;
-  const firstRayEnd = {
-    x: primaryHit.x + firstReflection.reflectedDirection.x * 400,
-    y: primaryHit.y + firstReflection.reflectedDirection.y * 400,
-  };
-  const secondHit = findReflectorIntersection(
-    primaryHit,
-    firstReflection.reflectedDirection,
-    secondary
-  );
-  const segments = [
-    {
-      start: source,
-      end: primaryHit,
-      reflected: false,
-    },
-  ];
+  const firstReflection = calculateReflection(primary, source, surfaceOffset);
+  const segments = [{ start: source, end: firstReflection.hit, reflected: false }];
+  const receiverRays = [];
+  const reflectorHits = [{
+    id: primary.id,
+    ...firstReflection,
+  }];
+  let currentPoint = firstReflection.hit;
+  let currentDirection = firstReflection.reflectedDirection;
+  let currentReflector = primary;
+  let reflectionCount = 1;
+  const maxReflections = Math.max(2, reflectors.length * 2);
 
-  if (!secondHit) {
-    segments.push({ start: primaryHit, end: firstRayEnd, reflected: true });
-    return {
-      sourceX: source.x,
-      sourceY: source.y,
-      hitX: primaryHit.x,
-      hitY: primaryHit.y,
-      incomingDirection: firstReflection.incomingDirection,
-      surfaceNormal: firstReflection.surfaceNormal,
-      reflectedDirection: firstReflection.reflectedDirection,
-      targetX: firstRayEnd.x,
-      targetY: firstRayEnd.y,
-      segments,
-      reflectorHits: [{ id: primary.id, ...firstReflection }, null],
-      finalRay: null,
+  while (reflectionCount < maxReflections) {
+    let nearestHit = null;
+    for (const candidate of reflectors) {
+      if (candidate === currentReflector) {
+        continue;
+      }
+      const intersection = findReflectorIntersection(
+        currentPoint,
+        currentDirection,
+        candidate
+      );
+      if (intersection && (!nearestHit || intersection.distance < nearestHit.distance)) {
+        nearestHit = { ...intersection, reflector: candidate };
+      }
+    }
+
+    if (!nearestHit) {
+      break;
+    }
+
+    const reflectedDirection = reflectDirection(currentDirection, nearestHit.surfaceNormal);
+    const receiverRay = {
+      hitX: currentPoint.x,
+      hitY: currentPoint.y,
+      targetX: nearestHit.point.x,
+      targetY: nearestHit.point.y,
+      reflectedDirection: currentDirection,
     };
+    segments.push({ start: currentPoint, end: nearestHit.point, reflected: true });
+    if (reflectionCount >= 2) {
+      receiverRays.push(receiverRay);
+    }
+    reflectorHits.push({
+      id: nearestHit.reflector.id,
+      point: nearestHit.point,
+      incomingDirection: currentDirection,
+      surfaceNormal: nearestHit.surfaceNormal,
+      reflectedDirection,
+    });
+
+    currentPoint = nearestHit.point;
+    currentDirection = reflectedDirection;
+    currentReflector = nearestHit.reflector;
+    reflectionCount += 1;
   }
 
-  const secondReflection = reflectDirection(
-    firstReflection.reflectedDirection,
-    secondHit.surfaceNormal
-  );
   const finalTarget = {
-    x: secondHit.point.x + secondReflection.x * 380,
-    y: secondHit.point.y + secondReflection.y * 380,
+    x: currentPoint.x + currentDirection.x * 380,
+    y: currentPoint.y + currentDirection.y * 380,
   };
-  const finalRay = {
-    hitX: secondHit.point.x,
-    hitY: secondHit.point.y,
+  const terminalRay = {
+    hitX: currentPoint.x,
+    hitY: currentPoint.y,
     targetX: finalTarget.x,
     targetY: finalTarget.y,
-    reflectedDirection: secondReflection,
+    reflectedDirection: currentDirection,
   };
-  segments.push(
-    { start: primaryHit, end: secondHit.point, reflected: true },
-    { start: secondHit.point, end: finalTarget, reflected: true }
-  );
+  segments.push({ start: currentPoint, end: finalTarget, reflected: true });
+  if (reflectionCount >= 2) {
+    receiverRays.push(terminalRay);
+  }
+
+  return {
+    segments,
+    reflectorHits,
+    receiverRays,
+    finalRay: reflectionCount >= 2 ? terminalRay : null,
+    firstReflection,
+  };
+}
+
+function calculateLightPath() {
+  const [primary] = reflectors;
+  const paths = LIGHT_RAY_OFFSETS.map((offset) => traceLightPath(primary.hitOffset + offset));
+  const centralPath = paths[Math.floor(paths.length / 2)];
+  const source = { x: SUNLIGHT_SOURCE.x, y: SUNLIGHT_SOURCE.y + 10 };
+  const primaryHit = centralPath.reflectorHits[0].hit;
+  const primaryTarget = centralPath.segments[1].end;
 
   return {
     sourceX: source.x,
     sourceY: source.y,
     hitX: primaryHit.x,
     hitY: primaryHit.y,
-    incomingDirection: firstReflection.incomingDirection,
-    surfaceNormal: firstReflection.surfaceNormal,
-    reflectedDirection: firstReflection.reflectedDirection,
-    targetX: secondHit.point.x,
-    targetY: secondHit.point.y,
-    segments,
-    reflectorHits: [
-      { id: primary.id, ...firstReflection },
-      { id: secondary.id, ...secondHit, reflectedDirection: secondReflection },
-    ],
-    finalRay,
+    incomingDirection: centralPath.firstReflection.incomingDirection,
+    surfaceNormal: centralPath.firstReflection.surfaceNormal,
+    reflectedDirection: centralPath.firstReflection.reflectedDirection,
+    targetX: primaryTarget.x,
+    targetY: primaryTarget.y,
+    segments: paths.flatMap((path) => path.segments),
+    paths,
+    reflectorHits: centralPath.reflectorHits,
+    receiverRays: paths.flatMap((path) => path.receiverRays),
+    finalRay: centralPath.finalRay,
   };
 }
 
@@ -888,19 +924,29 @@ function drawLightFlare(x, y, radius, intensity, reflected) {
 
 function drawLightRays(path) {
   const pulse = 0.88 + (Math.sin(animationTime * 2) + 1) * 0.06;
-  for (const segment of path.segments) {
-    drawRayBeam(
-      segment.start.x,
-      segment.start.y,
-      segment.end.x,
-      segment.end.y,
-      segment.reflected ? 3 : 12,
-      segment.reflected ? 8 : 3,
-      pulse,
-      segment.reflected
-    );
-    drawLightFlare(segment.end.x, segment.end.y, segment.reflected ? 18 : 20, pulse, segment.reflected);
-  }
+  const centerPathIndex = Math.floor(path.paths.length / 2);
+  path.paths.forEach((rayPath, pathIndex) => {
+    const intensity = pulse * (pathIndex === centerPathIndex ? 1 : 0.48);
+    for (const segment of rayPath.segments) {
+      drawRayBeam(
+        segment.start.x,
+        segment.start.y,
+        segment.end.x,
+        segment.end.y,
+        segment.reflected ? 3 : pathIndex === centerPathIndex ? 12 : 6,
+        segment.reflected ? 8 : 3,
+        intensity,
+        segment.reflected
+      );
+      drawLightFlare(
+        segment.end.x,
+        segment.end.y,
+        segment.reflected ? 18 : 20,
+        intensity,
+        segment.reflected
+      );
+    }
+  });
 }
 
 function distanceToRaySegment(x, y, path) {
@@ -922,15 +968,17 @@ function updateReceiverStates(path, deltaTime) {
       continue;
     }
 
-    if (!path.finalRay) {
+    if (path.receiverRays.length === 0) {
       receiver.charge = Math.max(0, receiver.charge - deltaTime / RECEIVER_CHARGE_DECAY);
       continue;
     }
 
-    const incidence = path.finalRay.reflectedDirection.x * receiver.normalX
-      + path.finalRay.reflectedDirection.y * receiver.normalY;
-    const aligned = distanceToRaySegment(receiver.x, receiver.y, path.finalRay) <= receiver.alignmentTolerance
-      && incidence <= RECEIVER_INCIDENCE_LIMIT;
+    const aligned = path.receiverRays.some((ray) => {
+      const incidence = ray.reflectedDirection.x * receiver.normalX
+        + ray.reflectedDirection.y * receiver.normalY;
+      return incidence <= RECEIVER_INCIDENCE_LIMIT
+        && distanceToRaySegment(receiver.x, receiver.y, ray) <= receiver.alignmentTolerance;
+    });
 
     if (aligned) {
       receiver.charge = Math.min(1, receiver.charge + deltaTime / RECEIVER_CHARGE_DURATION);
@@ -1380,7 +1428,7 @@ window.CryoCatoptricGame = Object.freeze({
     targetAngle,
     minAngle,
     maxAngle,
-  })),if
+  })),
   getReflectorAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.angle,
   getReflectorTargetAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.targetAngle,
   selectReflector: (id) => {
