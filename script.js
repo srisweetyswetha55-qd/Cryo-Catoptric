@@ -1,11 +1,35 @@
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
 const { width, height } = canvas;
-const REFLECTOR_GEOMETRY = Object.freeze({
-  centerX: width / 2,
-  vertexY: 296,
-  rimY: 222,
-  halfWidth: 140,
+const REFLECTOR_LAYOUT = Object.freeze([
+  Object.freeze({
+    id: "reflector-01",
+    label: "REFLECTOR 01",
+    centerX: 300,
+    vertexY: 322,
+    rimY: 270,
+    halfWidth: 78,
+    hitOffset: -24,
+    minAngle: -Math.PI / 4,
+    maxAngle: Math.PI / 4,
+  }),
+  Object.freeze({
+    id: "reflector-02",
+    label: "REFLECTOR 02",
+    centerX: 490,
+    vertexY: 322,
+    rimY: 270,
+    halfWidth: 78,
+    hitOffset: -24,
+    minAngle: -Math.PI / 3,
+    maxAngle: Math.PI / 3,
+  }),
+]);
+const REFLECTOR_ROTATION_KEYS = Object.freeze({
+  a: Object.freeze({ reflectorIndex: 0, direction: "left" }),
+  d: Object.freeze({ reflectorIndex: 0, direction: "right" }),
+  arrowleft: Object.freeze({ reflectorIndex: 1, direction: "left" }),
+  arrowright: Object.freeze({ reflectorIndex: 1, direction: "right" }),
 });
 const SUNLIGHT_SOURCE = Object.freeze({ x: width / 2, y: 110 });
 
@@ -201,9 +225,10 @@ function drawSunlightMount() {
   line([[378, 128], [422, 128]], "rgba(115, 214, 233, 0.58)", 1);
 }
 
-function drawReflectorStand(targetContext) {
+function drawReflectorStand(targetContext, geometry) {
   const reflectorContext = targetContext;
-  const { centerX, vertexY } = REFLECTOR_GEOMETRY;
+  const { centerX, vertexY } = geometry;
+  const standBaseY = vertexY + 85;
 
   reflectorContext.save();
   reflectorContext.lineCap = "round";
@@ -211,12 +236,12 @@ function drawReflectorStand(targetContext) {
 
   reflectorContext.beginPath();
   reflectorContext.moveTo(centerX, vertexY + 2);
-  reflectorContext.lineTo(centerX, 380);
-  reflectorContext.lineTo(centerX - 40, 389);
-  reflectorContext.moveTo(centerX, 332);
-  reflectorContext.lineTo(centerX - 45, 382);
-  reflectorContext.moveTo(centerX, 332);
-  reflectorContext.lineTo(centerX + 45, 382);
+  reflectorContext.lineTo(centerX, standBaseY - 17);
+  reflectorContext.lineTo(centerX - 40, standBaseY - 8);
+  reflectorContext.moveTo(centerX, vertexY + 10);
+  reflectorContext.lineTo(centerX - 45, standBaseY - 15);
+  reflectorContext.moveTo(centerX, vertexY + 10);
+  reflectorContext.lineTo(centerX + 45, standBaseY - 15);
   reflectorContext.strokeStyle = "#39758a";
   reflectorContext.lineWidth = 10;
   reflectorContext.stroke();
@@ -225,10 +250,10 @@ function drawReflectorStand(targetContext) {
   reflectorContext.stroke();
 
   reflectorContext.beginPath();
-  reflectorContext.moveTo(centerX - 55, 382);
-  reflectorContext.lineTo(centerX + 55, 382);
-  reflectorContext.lineTo(centerX + 68, 397);
-  reflectorContext.lineTo(centerX - 68, 397);
+  reflectorContext.moveTo(centerX - 55, standBaseY - 15);
+  reflectorContext.lineTo(centerX + 55, standBaseY - 15);
+  reflectorContext.lineTo(centerX + 68, standBaseY);
+  reflectorContext.lineTo(centerX - 68, standBaseY);
   reflectorContext.closePath();
   reflectorContext.fillStyle = "#102b3a";
   reflectorContext.fill();
@@ -238,13 +263,13 @@ function drawReflectorStand(targetContext) {
   reflectorContext.restore();
 }
 
-function drawParabolicReflector(targetContext, angle) {
+function drawParabolicReflector(targetContext, reflector) {
   const reflectorContext = targetContext;
-  const { centerX, rimY, vertexY, halfWidth } = REFLECTOR_GEOMETRY;
+  const { centerX, rimY, vertexY, halfWidth } = reflector;
 
   reflectorContext.save();
   reflectorContext.translate(centerX, vertexY);
-  reflectorContext.rotate(angle);
+  reflectorContext.rotate(reflector.angle);
   reflectorContext.translate(-centerX, -vertexY);
   reflectorContext.lineCap = "round";
   reflectorContext.lineJoin = "round";
@@ -310,8 +335,8 @@ function drawParabolicReflector(targetContext, angle) {
   reflectorContext.restore();
 }
 
-function drawRotationHub(targetContext) {
-  const { centerX, vertexY } = REFLECTOR_GEOMETRY;
+function drawRotationHub(targetContext, reflector) {
+  const { centerX, vertexY } = reflector;
   targetContext.beginPath();
   targetContext.arc(centerX, vertexY, 13, 0, Math.PI * 2);
   targetContext.fillStyle = "#102e40";
@@ -452,7 +477,9 @@ environmentContext.drawImage(canvas, 0, 0);
 const reflectorStandLayer = document.createElement("canvas");
 reflectorStandLayer.width = width;
 reflectorStandLayer.height = height;
-drawReflectorStand(reflectorStandLayer.getContext("2d"));
+for (const reflector of REFLECTOR_LAYOUT) {
+  drawReflectorStand(reflectorStandLayer.getContext("2d"), reflector);
+}
 
 const GAME_STATES = Object.freeze({
   MENU: "menu",
@@ -463,8 +490,6 @@ const GAME_STATES = Object.freeze({
   LEVEL_TRANSITION: "level_transition",
 });
 
-const MIN_REFLECTOR_ANGLE = -Math.PI / 4;
-const MAX_REFLECTOR_ANGLE = Math.PI / 4;
 const REFLECTOR_ROTATION_SPEED = Math.PI * 0.75;
 const REFLECTOR_SMOOTHING = 14;
 const RECEIVER_CHARGE_DURATION = 0.6;
@@ -487,7 +512,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 
 const STATE_MESSAGES = Object.freeze({
   [GAME_STATES.MENU]: "Main menu. Press Enter or Space to start.",
-  [GAME_STATES.PLAYING]: "Use A or D, the arrow keys, or mouse movement to rotate the reflector. Press Escape to pause.",
+  [GAME_STATES.PLAYING]: "A/D rotate reflector 1; left/right arrows rotate reflector 2. Click a reflector or press 1/2 to select it, then move the mouse to aim. Press Escape to pause.",
   [GAME_STATES.PAUSED]: "Game paused. Press Enter or Space to resume, or M for the main menu.",
   [GAME_STATES.VICTORY]: "Victory. Press R to play again, or M for the main menu.",
   [GAME_STATES.GAME_OVER]: "Game over. Press R to retry, or M for the main menu.",
@@ -500,9 +525,13 @@ let currentLevel = 1;
 let animationFrameId = null;
 let previousFrameTime = null;
 let animationTime = 0;
-let reflectorAngle = 0;
-let targetReflectorAngle = 0;
-const rotationInput = { left: false, right: false };
+const reflectors = REFLECTOR_LAYOUT.map((layout) => ({
+  ...layout,
+  angle: 0,
+  targetAngle: 0,
+  rotationInput: { left: false, right: false },
+}));
+let selectedReflectorIndex = 0;
 const receivers = [
   {
     id: "solar-01",
@@ -521,7 +550,7 @@ const receivers = [
     id: "solar-02",
     label: "SOLAR 02",
     x: 600,
-    y: 367,
+    y: 250,
     normalX: -1,
     normalY: 0,
     activationRadius: 20,
@@ -547,18 +576,21 @@ function update(deltaTime) {
     return;
   }
 
-  const rotationDirection = Number(rotationInput.right) - Number(rotationInput.left);
-  targetReflectorAngle = Math.max(
-    MIN_REFLECTOR_ANGLE,
-    Math.min(
-      MAX_REFLECTOR_ANGLE,
-      targetReflectorAngle + rotationDirection * REFLECTOR_ROTATION_SPEED * deltaTime
-    )
-  );
   const rotationStep = 1 - Math.exp(-REFLECTOR_SMOOTHING * deltaTime);
-  reflectorAngle += (targetReflectorAngle - reflectorAngle) * rotationStep;
-  if (Math.abs(targetReflectorAngle - reflectorAngle) < 0.0001) {
-    reflectorAngle = targetReflectorAngle;
+  for (const reflector of reflectors) {
+    const rotationDirection = Number(reflector.rotationInput.right)
+      - Number(reflector.rotationInput.left);
+    reflector.targetAngle = Math.max(
+      reflector.minAngle,
+      Math.min(
+        reflector.maxAngle,
+        reflector.targetAngle + rotationDirection * REFLECTOR_ROTATION_SPEED * deltaTime
+      )
+    );
+    reflector.angle += (reflector.targetAngle - reflector.angle) * rotationStep;
+    if (Math.abs(reflector.targetAngle - reflector.angle) < 0.0001) {
+      reflector.angle = reflector.targetAngle;
+    }
   }
 
   currentLightPath = calculateLightPath();
@@ -621,43 +653,184 @@ function drawSunlightSource() {
   context.restore();
 }
 
-function calculateLightPath() {
-  const { centerX, vertexY, rimY, halfWidth } = REFLECTOR_GEOMETRY;
-  const surfaceOffset = -42;
+function reflectDirection(direction, normal) {
+  const normalDot = direction.x * normal.x + direction.y * normal.y;
+  return {
+    x: direction.x - 2 * normalDot * normal.x,
+    y: direction.y - 2 * normalDot * normal.y,
+  };
+}
+
+function calculateReflection(reflector, source, surfaceOffset) {
+  const { centerX, vertexY, rimY, halfWidth } = reflector;
   const surfaceDepth = vertexY - rimY;
   const localHitY = vertexY - (surfaceOffset / halfWidth) ** 2 * surfaceDepth;
-  const cosine = Math.cos(reflectorAngle);
-  const sine = Math.sin(reflectorAngle);
-  const hitX = centerX + surfaceOffset * cosine - (localHitY - vertexY) * sine;
-  const hitY = vertexY + surfaceOffset * sine + (localHitY - vertexY) * cosine;
-
-  const incomingX = hitX - SUNLIGHT_SOURCE.x;
-  const incomingY = hitY - (SUNLIGHT_SOURCE.y + 10);
+  const cosine = Math.cos(reflector.angle);
+  const sine = Math.sin(reflector.angle);
+  const hit = {
+    x: centerX + surfaceOffset * cosine - (localHitY - vertexY) * sine,
+    y: vertexY + surfaceOffset * sine + (localHitY - vertexY) * cosine,
+  };
+  const incomingX = hit.x - source.x;
+  const incomingY = hit.y - source.y;
   const incomingLength = Math.hypot(incomingX, incomingY);
-  const directionX = incomingX / incomingLength;
-  const directionY = incomingY / incomingLength;
+  const incomingDirection = {
+    x: incomingX / incomingLength,
+    y: incomingY / incomingLength,
+  };
 
   const slope = -2 * surfaceDepth * surfaceOffset / halfWidth ** 2;
   const normalLength = Math.hypot(slope, 1);
   const localNormalX = slope / normalLength;
   const localNormalY = -1 / normalLength;
-  const normalX = localNormalX * cosine - localNormalY * sine;
-  const normalY = localNormalX * sine + localNormalY * cosine;
-  const normalDot = directionX * normalX + directionY * normalY;
-  const reflectedX = directionX - 2 * normalDot * normalX;
-  const reflectedY = directionY - 2 * normalDot * normalY;
-  const rayLength = 260;
+  const surfaceNormal = {
+    x: localNormalX * cosine - localNormalY * sine,
+    y: localNormalX * sine + localNormalY * cosine,
+  };
 
   return {
-    sourceX: SUNLIGHT_SOURCE.x,
-    sourceY: SUNLIGHT_SOURCE.y + 10,
-    hitX,
-    hitY,
-    incomingDirection: { x: directionX, y: directionY },
-    surfaceNormal: { x: normalX, y: normalY },
-    reflectedDirection: { x: reflectedX, y: reflectedY },
-    targetX: hitX + reflectedX * rayLength,
-    targetY: hitY + reflectedY * rayLength,
+    hit,
+    incomingDirection,
+    surfaceNormal,
+    reflectedDirection: reflectDirection(incomingDirection, surfaceNormal),
+  };
+}
+
+function findReflectorIntersection(origin, direction, reflector) {
+  const { centerX, vertexY, rimY, halfWidth, angle } = reflector;
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  const worldX = origin.x - centerX;
+  const worldY = origin.y - vertexY;
+  const localOriginX = worldX * cosine + worldY * sine;
+  const localOriginY = -worldX * sine + worldY * cosine;
+  const localDirectionX = direction.x * cosine + direction.y * sine;
+  const localDirectionY = -direction.x * sine + direction.y * cosine;
+  const curve = (vertexY - rimY) / halfWidth ** 2;
+  const quadratic = curve * localDirectionX ** 2;
+  const linear = 2 * curve * localOriginX * localDirectionX + localDirectionY;
+  const constant = curve * localOriginX ** 2 + localOriginY;
+  let distances;
+
+  if (Math.abs(quadratic) < 1e-10) {
+    distances = Math.abs(linear) < 1e-10 ? [] : [-constant / linear];
+  } else {
+    const discriminant = linear ** 2 - 4 * quadratic * constant;
+    if (discriminant < 0) {
+      return null;
+    }
+    const root = Math.sqrt(discriminant);
+    distances = [
+      (-linear - root) / (2 * quadratic),
+      (-linear + root) / (2 * quadratic),
+    ];
+  }
+
+  for (const distance of distances.sort((a, b) => a - b)) {
+    const localX = localOriginX + localDirectionX * distance;
+    if (distance <= 1 || Math.abs(localX) > halfWidth) {
+      continue;
+    }
+
+    const slope = -2 * curve * localX;
+    const normalLength = Math.hypot(slope, 1);
+    const surfaceNormal = {
+      x: (slope * cosine + sine) / normalLength,
+      y: (slope * sine - cosine) / normalLength,
+    };
+    const incidence = direction.x * surfaceNormal.x + direction.y * surfaceNormal.y;
+    if (incidence >= 0) {
+      continue;
+    }
+
+    return {
+      point: {
+        x: origin.x + direction.x * distance,
+        y: origin.y + direction.y * distance,
+      },
+      surfaceNormal,
+    };
+  }
+
+  return null;
+}
+
+function calculateLightPath() {
+  const [primary, secondary] = reflectors;
+  const source = { x: SUNLIGHT_SOURCE.x, y: SUNLIGHT_SOURCE.y + 10 };
+  const firstReflection = calculateReflection(primary, source, primary.hitOffset);
+  const primaryHit = firstReflection.hit;
+  const firstRayEnd = {
+    x: primaryHit.x + firstReflection.reflectedDirection.x * 400,
+    y: primaryHit.y + firstReflection.reflectedDirection.y * 400,
+  };
+  const secondHit = findReflectorIntersection(
+    primaryHit,
+    firstReflection.reflectedDirection,
+    secondary
+  );
+  const segments = [
+    {
+      start: source,
+      end: primaryHit,
+      reflected: false,
+    },
+  ];
+
+  if (!secondHit) {
+    segments.push({ start: primaryHit, end: firstRayEnd, reflected: true });
+    return {
+      sourceX: source.x,
+      sourceY: source.y,
+      hitX: primaryHit.x,
+      hitY: primaryHit.y,
+      incomingDirection: firstReflection.incomingDirection,
+      surfaceNormal: firstReflection.surfaceNormal,
+      reflectedDirection: firstReflection.reflectedDirection,
+      targetX: firstRayEnd.x,
+      targetY: firstRayEnd.y,
+      segments,
+      reflectorHits: [{ id: primary.id, ...firstReflection }, null],
+      finalRay: null,
+    };
+  }
+
+  const secondReflection = reflectDirection(
+    firstReflection.reflectedDirection,
+    secondHit.surfaceNormal
+  );
+  const finalTarget = {
+    x: secondHit.point.x + secondReflection.x * 380,
+    y: secondHit.point.y + secondReflection.y * 380,
+  };
+  const finalRay = {
+    hitX: secondHit.point.x,
+    hitY: secondHit.point.y,
+    targetX: finalTarget.x,
+    targetY: finalTarget.y,
+    reflectedDirection: secondReflection,
+  };
+  segments.push(
+    { start: primaryHit, end: secondHit.point, reflected: true },
+    { start: secondHit.point, end: finalTarget, reflected: true }
+  );
+
+  return {
+    sourceX: source.x,
+    sourceY: source.y,
+    hitX: primaryHit.x,
+    hitY: primaryHit.y,
+    incomingDirection: firstReflection.incomingDirection,
+    surfaceNormal: firstReflection.surfaceNormal,
+    reflectedDirection: firstReflection.reflectedDirection,
+    targetX: secondHit.point.x,
+    targetY: secondHit.point.y,
+    segments,
+    reflectorHits: [
+      { id: primary.id, ...firstReflection },
+      { id: secondary.id, ...secondHit, reflectedDirection: secondReflection },
+    ],
+    finalRay,
   };
 }
 
@@ -715,10 +888,19 @@ function drawLightFlare(x, y, radius, intensity, reflected) {
 
 function drawLightRays(path) {
   const pulse = 0.88 + (Math.sin(animationTime * 2) + 1) * 0.06;
-  drawRayBeam(path.sourceX, path.sourceY, path.hitX, path.hitY, 12, 3, pulse, false);
-  drawRayBeam(path.hitX, path.hitY, path.targetX, path.targetY, 3, 11, pulse, true);
-  drawLightFlare(path.hitX, path.hitY, 20, pulse, false);
-  drawLightFlare(path.targetX, path.targetY, 26, pulse, true);
+  for (const segment of path.segments) {
+    drawRayBeam(
+      segment.start.x,
+      segment.start.y,
+      segment.end.x,
+      segment.end.y,
+      segment.reflected ? 3 : 12,
+      segment.reflected ? 8 : 3,
+      pulse,
+      segment.reflected
+    );
+    drawLightFlare(segment.end.x, segment.end.y, segment.reflected ? 18 : 20, pulse, segment.reflected);
+  }
 }
 
 function distanceToRaySegment(x, y, path) {
@@ -740,9 +922,14 @@ function updateReceiverStates(path, deltaTime) {
       continue;
     }
 
-    const incidence = path.reflectedDirection.x * receiver.normalX
-      + path.reflectedDirection.y * receiver.normalY;
-    const aligned = distanceToRaySegment(receiver.x, receiver.y, path) <= receiver.alignmentTolerance
+    if (!path.finalRay) {
+      receiver.charge = Math.max(0, receiver.charge - deltaTime / RECEIVER_CHARGE_DECAY);
+      continue;
+    }
+
+    const incidence = path.finalRay.reflectedDirection.x * receiver.normalX
+      + path.finalRay.reflectedDirection.y * receiver.normalY;
+    const aligned = distanceToRaySegment(receiver.x, receiver.y, path.finalRay) <= receiver.alignmentTolerance
       && incidence <= RECEIVER_INCIDENCE_LIMIT;
 
     if (aligned) {
@@ -851,9 +1038,14 @@ function render() {
   context.drawImage(environmentLayer, 0, 0);
   drawSunlightSource();
   context.drawImage(reflectorStandLayer, 0, 0);
-  drawParabolicReflector(context, reflectorAngle);
+  for (const reflector of reflectors) {
+    drawParabolicReflector(context, reflector);
+  }
   drawLightRays(currentLightPath);
-  drawRotationHub(context);
+  for (const reflector of reflectors) {
+    drawRotationHub(context, reflector);
+    drawReflectorLabel(reflector);
+  }
   if (gameState === GAME_STATES.PLAYING) {
     drawIceMotes();
   }
@@ -864,30 +1056,44 @@ function render() {
 }
 
 function drawReflectorAngle() {
-  const angleDegrees = Number((reflectorAngle * 180 / Math.PI).toFixed(1));
-  const angleLabel = `${angleDegrees >= 0 ? "+" : ""}${angleDegrees.toFixed(1)}°`;
-  context.fillStyle = "rgba(4, 17, 26, 0.84)";
-  context.fillRect(18, 54, 170, 28);
-  context.strokeStyle = "rgba(101, 225, 243, 0.42)";
-  context.strokeRect(18, 54, 170, 28);
-  context.font = "600 12px Segoe UI, Arial, sans-serif";
-  context.fillStyle = "#b5f5ff";
-  context.textAlign = "left";
-  context.textBaseline = "middle";
-  context.fillText(`REFLECTOR ${angleLabel}`, 30, 68);
+  reflectors.forEach((reflector, index) => {
+    const angleDegrees = Number((reflector.angle * 180 / Math.PI).toFixed(1));
+    const angleLabel = `${angleDegrees >= 0 ? "+" : ""}${angleDegrees.toFixed(1)}°`;
+    const rowY = 54 + index * 23;
+    context.fillStyle = "rgba(4, 17, 26, 0.84)";
+    context.fillRect(18, rowY, 190, 20);
+    context.strokeStyle = index === selectedReflectorIndex
+      ? "rgba(131, 242, 255, 0.86)"
+      : "rgba(101, 225, 243, 0.42)";
+    context.strokeRect(18, rowY, 190, 20);
+    context.font = "600 10px Segoe UI, Arial, sans-serif";
+    context.fillStyle = "#b5f5ff";
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    const controls = index === 0 ? "A/D" : "←/→";
+    context.fillText(`R${index + 1} ${controls}  ${angleLabel}`, 28, rowY + 10);
+  });
+}
+
+function drawReflectorLabel(reflector) {
+  context.font = "600 9px Segoe UI, Arial, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "top";
+  context.fillStyle = reflector === reflectors[selectedReflectorIndex] ? "#b9faff" : "#7bc9d9";
+  context.fillText(reflector.label, reflector.centerX, reflector.vertexY + 105);
 }
 
 function drawObjectiveStatus() {
   const activeCount = receivers.filter((receiver) => receiver.active).length;
   context.fillStyle = "rgba(4, 17, 26, 0.84)";
-  context.fillRect(18, 88, 190, 26);
+  context.fillRect(18, 104, 190, 24);
   context.strokeStyle = "rgba(101, 225, 243, 0.42)";
-  context.strokeRect(18, 88, 190, 26);
+  context.strokeRect(18, 104, 190, 24);
   context.font = "600 11px Segoe UI, Arial, sans-serif";
   context.fillStyle = activeCount === receivers.length ? "#b9ffef" : "#b5f5ff";
   context.textAlign = "left";
   context.textBaseline = "middle";
-  context.fillText(`OBJECTIVE  ${activeCount} / ${receivers.length} RECEIVERS`, 28, 101);
+  context.fillText(`OBJECTIVE  ${activeCount} / ${receivers.length} RECEIVERS`, 28, 116);
 }
 
 function runGameLoop(timestamp) {
@@ -919,8 +1125,10 @@ function stopGameLoop() {
     animationFrameId = null;
   }
   previousFrameTime = null;
-  rotationInput.left = false;
-  rotationInput.right = false;
+  for (const reflector of reflectors) {
+    reflector.rotationInput.left = false;
+    reflector.rotationInput.right = false;
+  }
 }
 
 function drawCenteredText(text, y, font, color) {
@@ -944,7 +1152,8 @@ function drawStateOverlay() {
     context.fillText(`SECTOR ${String(currentLevel).padStart(2, "0")}`, 30, 32);
     context.textAlign = "right";
     context.fillStyle = "rgba(198, 239, 247, 0.76)";
-    context.fillText("A/D OR ARROWS  •  MOUSE AIM  •  ESC PAUSE", width - 20, 32);
+    context.font = "600 9px Segoe UI, Arial, sans-serif";
+    context.fillText("A/D: R1  •  ←/→: R2  •  1/2 SELECT  •  MOUSE AIM  •  ESC PAUSE", width - 20, 32);
     return;
   }
 
@@ -1025,8 +1234,11 @@ function startGame() {
     throw new Error(`Cannot start a new game from "${gameState}".`);
   }
   currentLevel = 1;
-  reflectorAngle = 0;
-  targetReflectorAngle = 0;
+  selectedReflectorIndex = 0;
+  for (const reflector of reflectors) {
+    reflector.angle = 0;
+    reflector.targetAngle = 0;
+  }
   for (const receiver of receivers) {
     receiver.charge = 0;
     receiver.active = false;
@@ -1068,20 +1280,30 @@ function returnToMenu() {
   setGameState(GAME_STATES.MENU);
 }
 
+function selectReflector(index) {
+  selectedReflectorIndex = index;
+  const reflector = reflectors[index];
+  if (gameState === GAME_STATES.PLAYING) {
+    canvasStatus.textContent = `${reflector.label} selected. ${STATE_MESSAGES[gameState]}`;
+  }
+  render();
+}
+
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
-  const isRotationKey = key === "arrowleft" || key === "arrowright" || key === "a" || key === "d";
-  const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r" || key === "m" || isRotationKey;
+  const rotationControl = REFLECTOR_ROTATION_KEYS[key];
+  const isSelectionKey = key === "1" || key === "2";
+  const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r"
+    || key === "m" || isSelectionKey || Boolean(rotationControl);
   if (isActionKey) {
     event.preventDefault();
   }
 
-  if (gameState === GAME_STATES.PLAYING && isRotationKey) {
-    if (key === "arrowleft" || key === "a") {
-      rotationInput.left = true;
-    } else {
-      rotationInput.right = true;
-    }
+  if (gameState === GAME_STATES.PLAYING && rotationControl) {
+    selectReflector(rotationControl.reflectorIndex);
+    reflectors[rotationControl.reflectorIndex].rotationInput[rotationControl.direction] = true;
+  } else if (gameState === GAME_STATES.PLAYING && isSelectionKey) {
+    selectReflector(Number(key) - 1);
   } else if (gameState === GAME_STATES.MENU && (key === "enter" || key === " ")) {
     startGame();
   } else if (gameState === GAME_STATES.PLAYING && key === "escape") {
@@ -1105,10 +1327,9 @@ function handleKeyDown(event) {
 
 function handleKeyUp(event) {
   const key = event.key.toLowerCase();
-  if (key === "arrowleft" || key === "a") {
-    rotationInput.left = false;
-  } else if (key === "arrowright" || key === "d") {
-    rotationInput.right = false;
+  const rotationControl = REFLECTOR_ROTATION_KEYS[key];
+  if (rotationControl) {
+    reflectors[rotationControl.reflectorIndex].rotationInput[rotationControl.direction] = false;
   }
 }
 
@@ -1120,23 +1341,55 @@ function handlePointerMove(event) {
   const bounds = canvas.getBoundingClientRect();
   const pointerX = (event.clientX - bounds.left) * width / bounds.width;
   const pointerY = (event.clientY - bounds.top) * height / bounds.height;
-  const horizontalOffset = pointerX - REFLECTOR_GEOMETRY.centerX;
-  const verticalOffset = REFLECTOR_GEOMETRY.vertexY - pointerY;
+  const reflector = reflectors[selectedReflectorIndex];
+  const horizontalOffset = pointerX - reflector.centerX;
+  const verticalOffset = reflector.vertexY - pointerY;
   const angle = Math.hypot(horizontalOffset, verticalOffset) < 1
     ? 0
     : Math.atan2(horizontalOffset, verticalOffset);
-  targetReflectorAngle = Math.max(MIN_REFLECTOR_ANGLE, Math.min(MAX_REFLECTOR_ANGLE, angle));
+  reflector.targetAngle = Math.max(reflector.minAngle, Math.min(reflector.maxAngle, angle));
+}
+
+function handlePointerDown(event) {
+  if (gameState !== GAME_STATES.PLAYING) {
+    return;
+  }
+
+  const bounds = canvas.getBoundingClientRect();
+  const pointerX = (event.clientX - bounds.left) * width / bounds.width;
+  const pointerY = (event.clientY - bounds.top) * height / bounds.height;
+  const nearestIndex = reflectors.reduce((nearest, reflector, index) => {
+    const distance = Math.hypot(pointerX - reflector.centerX, pointerY - reflector.vertexY);
+    return distance < nearest.distance ? { index, distance } : nearest;
+  }, { index: 0, distance: Infinity }).index;
+  selectReflector(nearestIndex);
+  handlePointerMove(event);
 }
 
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
 canvas.addEventListener("pointermove", handlePointerMove);
+canvas.addEventListener("pointerdown", handlePointerDown);
 window.CryoCatoptricGame = Object.freeze({
   states: GAME_STATES,
   getState: () => gameState,
   getLevel: () => currentLevel,
-  getReflectorAngle: () => reflectorAngle,
-  getReflectorTargetAngle: () => targetReflectorAngle,
+  getReflectors: () => reflectors.map(({ id, angle, targetAngle, minAngle, maxAngle }) => ({
+    id,
+    angle,
+    targetAngle,
+    minAngle,
+    maxAngle,
+  })),if
+  getReflectorAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.angle,
+  getReflectorTargetAngle: (id = reflectors[0].id) => reflectors.find((reflector) => reflector.id === id)?.targetAngle,
+  selectReflector: (id) => {
+    const index = reflectors.findIndex((reflector) => reflector.id === id);
+    if (index < 0) {
+      throw new RangeError(`Unknown reflector: ${id}`);
+    }
+    selectReflector(index);
+  },
   getLightPath: calculateLightPath,
   getReceiverStatuses: () => receivers.map(({ id, active, charge }) => ({ id, active, charge })),
   start: startGame,
