@@ -249,6 +249,180 @@ h1 {
   min-width: 150px;
 }
 
+.game-hud {
+  width: min(100%, 880px);
+  margin: 14px auto 0;
+  padding: clamp(10px, 2vw, 14px);
+  border: 1px solid rgba(75, 224, 248, 0.48);
+  background:
+    linear-gradient(115deg, rgba(20, 72, 90, 0.2), transparent 45%),
+    rgba(4, 17, 26, 0.94);
+  box-shadow:
+    0 0 24px rgba(20, 193, 224, 0.08),
+    inset 0 0 22px rgba(29, 151, 178, 0.06);
+  color: #c7e8ef;
+}
+
+.game-hud[hidden] {
+  display: none;
+}
+
+.game-hud-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.hud-card {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(75, 182, 203, 0.25);
+  background: rgba(7, 25, 36, 0.72);
+}
+
+.hud-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #76c6d5;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hud-value {
+  display: block;
+  color: #e0f9fc;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.hud-energy-readout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-energy-readout progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(84, 223, 244, 0.42);
+  border-radius: 999px;
+  background: rgba(90, 139, 151, 0.28);
+  accent-color: #54dff4;
+}
+
+.hud-energy-readout progress::-webkit-progress-bar {
+  border-radius: 999px;
+  background: rgba(90, 139, 151, 0.28);
+}
+
+.hud-energy-readout progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: #54dff4;
+  box-shadow: 0 0 10px rgba(84, 223, 244, 0.5);
+}
+
+.hud-energy-readout progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: #54dff4;
+  box-shadow: 0 0 10px rgba(84, 223, 244, 0.5);
+}
+
+.hud-energy-card.is-warning {
+  border-color: rgba(255, 193, 91, 0.58);
+}
+
+.hud-energy-card.is-warning .hud-value {
+  color: #ffd995;
+}
+
+.hud-energy-card.is-warning progress {
+  accent-color: #ffc15b;
+}
+
+.hud-energy-card.is-warning progress::-webkit-progress-value,
+.hud-energy-card.is-warning progress::-moz-progress-bar {
+  background: #ffc15b;
+}
+
+.hud-energy-card.is-danger {
+  border-color: rgba(255, 91, 115, 0.68);
+}
+
+.hud-energy-card.is-danger .hud-value {
+  color: #ff9baa;
+}
+
+.hud-energy-card.is-danger progress {
+  accent-color: #ff5b73;
+}
+
+.hud-energy-card.is-danger progress::-webkit-progress-value,
+.hud-energy-card.is-danger progress::-moz-progress-bar {
+  background: #ff5b73;
+}
+
+.hud-note {
+  display: block;
+  margin-top: 4px;
+  color: #779ca6;
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+.hud-objective-card {
+  grid-column: span 2;
+}
+
+.hud-objective {
+  margin: 0;
+  color: #e0f9fc;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.hud-receiver-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-receiver {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #a9ced8;
+  font-size: 0.78rem;
+}
+
+.hud-receiver[hidden] {
+  display: none;
+}
+
+.hud-receiver strong {
+  color: #9dc3cc;
+  font-size: 0.68rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hud-receiver.is-active strong {
+  color: #8de8c8;
+}
+
+.hud-barrier-phase {
+  color: var(--phase-color, #9dc3cc);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -269,6 +443,10 @@ h1 {
   box-shadow: inset 0 0 20px rgba(29, 151, 178, 0.07);
   color: #c7e8ef;
   text-align: left;
+}
+
+.level-objectives > .objective-current {
+  display: none;
 }
 
 .level-objectives[hidden],
@@ -580,6 +758,14 @@ h1 {
   .eyebrow {
     font-size: 0.58rem;
     letter-spacing: 0.16em;
+  }
+
+  .game-hud-grid {
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  }
+
+  .hud-objective-card {
+    grid-column: auto;
   }
 
   .main-menu-content {

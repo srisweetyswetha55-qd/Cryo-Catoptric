@@ -3,6 +3,24 @@ const context = canvas.getContext("2d");
 const { width, height } = canvas;
 const gameHeader = document.querySelector(".game-header");
 const mainMenu = document.getElementById("main-menu");
+const gameHud = document.getElementById("game-hud");
+const hudLevel = document.getElementById("hud-level");
+const hudEnergyCard = document.getElementById("hud-energy-card");
+const hudEnergyBar = document.getElementById("hud-energy-bar");
+const hudEnergyValue = document.getElementById("hud-energy-value");
+const hudEnergyDetail = document.getElementById("hud-energy-detail");
+const hudTemperature = document.getElementById("hud-temperature");
+const hudObjective = document.getElementById("hud-objective");
+const hudReceiverRows = [
+  document.getElementById("hud-receiver-one"),
+  document.getElementById("hud-receiver-two"),
+];
+const hudReceiverStatuses = [
+  document.getElementById("hud-receiver-one-status"),
+  document.getElementById("hud-receiver-two-status"),
+];
+const hudBarrierPhase = document.getElementById("hud-barrier-phase");
+const hudBarrierDetail = document.getElementById("hud-barrier-detail");
 const playButton = document.getElementById("play-button");
 const instructionsButton = document.getElementById("instructions-button");
 const creditsButton = document.getElementById("credits-button");
@@ -1018,6 +1036,8 @@ const LEVEL_CONFIGURATIONS = Object.freeze({
     energyManagement: false,
     apertureWidth: APERTURE_GEOMETRY.maxWidth,
     shutterOpening: SHUTTER_GEOMETRY.maxOpening,
+    temperatureBaselineCelsius: -196,
+    temperatureRiseAtFullExposureCelsius: 6,
   }),
   2: Object.freeze({
     name: "Advanced Cryogenic Vault",
@@ -1030,6 +1050,8 @@ const LEVEL_CONFIGURATIONS = Object.freeze({
     energyManagement: true,
     apertureWidth: APERTURE_GEOMETRY.defaultWidth,
     shutterOpening: SHUTTER_GEOMETRY.defaultOpening,
+    temperatureBaselineCelsius: -190,
+    temperatureRiseAtFullExposureCelsius: 10,
   }),
 });
 let currentLightPath = calculateLightPath();
@@ -1076,6 +1098,83 @@ function renderMainMenu() {
   const visible = gameState === GAME_STATES.MENU && menuScreen === "home";
   mainMenu.hidden = !visible;
   gameHeader.hidden = visible;
+}
+
+function renderGameHud() {
+  const active = gameState === GAME_STATES.PLAYING || gameState === GAME_STATES.PAUSED;
+  gameHud.hidden = !active;
+  if (!active) {
+    return;
+  }
+
+  const levelConfiguration = getCurrentLevelConfiguration();
+  const setText = (element, value) => {
+    if (element.textContent !== value) {
+      element.textContent = value;
+    }
+  };
+  const energyPercent = Math.round(energy / ENERGY_CAPACITY * 100);
+  const drainRate = getEnergyDrainRate();
+  const illuminatedPaths = currentLightPath.paths.filter(
+    (path) => path.aperturePassed && path.shutterPassed
+  ).length;
+  const exposure = illuminatedPaths / Math.max(1, currentLightPath.totalRayCount);
+  const temperature = Math.round(
+    levelConfiguration.temperatureBaselineCelsius
+      + exposure * levelConfiguration.temperatureRiseAtFullExposureCelsius
+  );
+
+  setText(
+    hudLevel,
+    `LEVEL ${String(currentLevel).padStart(2, "0")} · ${levelConfiguration.name.toUpperCase()}`
+  );
+  setText(hudEnergyValue, `${energyPercent}%`);
+  hudEnergyBar.value = energyPercent;
+  setText(hudEnergyDetail, `Drain ${drainRate.toFixed(1)} units/s`);
+  hudEnergyCard.classList.toggle("is-warning", energy > 0 && energy <= LOW_ENERGY_THRESHOLD);
+  hudEnergyCard.classList.toggle("is-danger", energy <= 0);
+  setText(hudTemperature, `${temperature} °C`);
+  setText(
+    hudObjective,
+    currentLevel === 1
+      ? levelOneCurrentObjective.textContent
+      : levelTwoCurrentObjective.textContent
+  );
+
+  const activeReceivers = getActiveReceivers();
+  activeReceivers.forEach((receiver, index) => {
+    const status = receiver.active
+      ? "ACTIVE"
+      : receiver.charge > 0
+        ? `CHARGING ${Math.floor(receiver.charge * 100)}%`
+        : "OFFLINE";
+    hudReceiverRows[index].hidden = false;
+    hudReceiverRows[index].classList.toggle("is-active", receiver.active);
+    setText(hudReceiverStatuses[index], status);
+  });
+  for (let index = activeReceivers.length; index < hudReceiverRows.length; index += 1) {
+    hudReceiverRows[index].hidden = true;
+    hudReceiverRows[index].classList.remove("is-active");
+    setText(hudReceiverStatuses[index], "OFFLINE");
+  }
+
+  if (levelConfiguration.energyManagement) {
+    const phase = COLOUR_BARRIER_LAYOUT[activeBarrierPhaseIndex];
+    const secondsRemaining = Math.ceil(
+      Math.max(0, COLOUR_BARRIER_PHASE_DURATION - barrierPhaseElapsed)
+    );
+    const blockedRays = currentLightPath.collisionState.blockingBarriers.length;
+    hudBarrierPhase.style.setProperty("--phase-color", phase.color);
+    setText(hudBarrierPhase, phase.label.replace(" BARRIER", ""));
+    setText(
+      hudBarrierDetail,
+      `${secondsRemaining}s remaining · ${blockedRays} ray${blockedRays === 1 ? "" : "s"} blocked`
+    );
+  } else {
+    hudBarrierPhase.style.removeProperty("--phase-color");
+    setText(hudBarrierPhase, "DISABLED");
+    setText(hudBarrierDetail, "No timed barriers in this sector.");
+  }
 }
 
 function showLevelSelection() {
@@ -2847,52 +2946,10 @@ function render() {
   drawReflectorAngle();
   drawApertureStatus();
   drawShutterStatus();
-  drawObjectiveStatus();
   drawCollisionStatus();
-  drawColourBarrierCycleStatus();
   drawColourBarrierStateList();
-  drawEnergyMeter();
   updateCollisionAnnouncement();
-}
-
-function drawEnergyMeter() {
-  const x = 560;
-  const y = 54;
-  const panelWidth = 222;
-  const panelHeight = 38;
-  const percent = Math.round(energy / ENERGY_CAPACITY * 100);
-  const depleted = energy <= 0;
-  const low = energy <= LOW_ENERGY_THRESHOLD;
-  const warningColor = depleted ? "#ff5b73" : "#ffc15b";
-  const meterColor = low ? warningColor : "#5cecff";
-  const drainRate = getEnergyDrainRate();
-  const drainLabel = Number.isInteger(drainRate) ? drainRate : drainRate.toFixed(1);
-
-  context.fillStyle = "rgba(4, 17, 26, 0.88)";
-  context.fillRect(x, y, panelWidth, panelHeight);
-  context.strokeStyle = low ? meterColor : "rgba(101, 225, 243, 0.52)";
-  context.lineWidth = 1;
-  context.strokeRect(x, y, panelWidth, panelHeight);
-
-  context.font = "700 9px Segoe UI, Arial, sans-serif";
-  context.fillStyle = low ? warningColor : "#b5f5ff";
-  context.textAlign = "left";
-  context.textBaseline = "middle";
-  const label = depleted
-    ? `ENERGY DEPLETED  ${percent}%`
-    : low
-      ? `LOW ENERGY  ${percent}%  USE ${drainLabel}/s`
-      : `ENERGY  ${percent}%  USE ${drainLabel}/s`;
-  context.fillText(label, x + 10, y + 11);
-
-  const meterX = x + 10;
-  const meterY = y + 24;
-  const meterWidth = panelWidth - 20;
-  const meterHeight = 6;
-  context.fillStyle = "rgba(90, 139, 151, 0.38)";
-  context.fillRect(meterX, meterY, meterWidth, meterHeight);
-  context.fillStyle = meterColor;
-  context.fillRect(meterX, meterY, meterWidth * energy / ENERGY_CAPACITY, meterHeight);
+  renderGameHud();
 }
 
 function drawReflectorAngle() {
@@ -2960,20 +3017,6 @@ function drawShutterStatus() {
   );
 }
 
-function drawObjectiveStatus() {
-  const activeReceivers = getActiveReceivers();
-  const activeCount = activeReceivers.filter((receiver) => receiver.active).length;
-  context.fillStyle = "rgba(4, 17, 26, 0.84)";
-  context.fillRect(18, 152, 190, 24);
-  context.strokeStyle = "rgba(101, 225, 243, 0.42)";
-  context.strokeRect(18, 152, 190, 24);
-  context.font = "600 11px Segoe UI, Arial, sans-serif";
-  context.fillStyle = activeCount === activeReceivers.length ? "#b9ffef" : "#b5f5ff";
-  context.textAlign = "left";
-  context.textBaseline = "middle";
-  context.fillText(`OBJECTIVE  ${activeCount} / ${activeReceivers.length} RECEIVERS`, 28, 164);
-}
-
 function drawCollisionStatus() {
   const {
     status,
@@ -3016,28 +3059,6 @@ function drawCollisionStatus() {
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(message, 28, 191);
-}
-
-function drawColourBarrierCycleStatus() {
-  if (currentLevel === 1) {
-    return;
-  }
-
-  const phase = COLOUR_BARRIER_LAYOUT[activeBarrierPhaseIndex];
-  const remaining = Math.max(0, COLOUR_BARRIER_PHASE_DURATION - barrierPhaseElapsed);
-  context.fillStyle = "rgba(4, 17, 26, 0.84)";
-  context.fillRect(18, 206, 250, 22);
-  context.strokeStyle = phase.color;
-  context.strokeRect(18, 206, 250, 22);
-  context.font = "700 9px Segoe UI, Arial, sans-serif";
-  context.fillStyle = phase.color;
-  context.textAlign = "left";
-  context.textBaseline = "middle";
-  context.fillText(
-    `ACTIVE PHASE  ${phase.label.replace(" BARRIER", "")}  ${remaining.toFixed(1)}s`,
-    28,
-    217
-  );
 }
 
 function drawColourBarrierStateList() {

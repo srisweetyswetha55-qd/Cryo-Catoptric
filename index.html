@@ -44,6 +44,50 @@
           </div>
         </section>
       </section>
+      <section class="game-hud" id="game-hud" aria-labelledby="game-hud-title" hidden>
+        <h2 class="visually-hidden" id="game-hud-title">Game HUD</h2>
+        <div class="game-hud-grid">
+          <div class="hud-card">
+            <span class="hud-label">Current level</span>
+            <strong class="hud-value" id="hud-level">LEVEL 01 · TUTORIAL ROOM</strong>
+          </div>
+          <div class="hud-card hud-energy-card" id="hud-energy-card">
+            <span class="hud-label">Energy reserve</span>
+            <div class="hud-energy-readout">
+              <progress id="hud-energy-bar" max="100" value="100" aria-label="Energy reserve"></progress>
+              <strong class="hud-value" id="hud-energy-value">100%</strong>
+            </div>
+            <small class="hud-note" id="hud-energy-detail">Drain 1.0 units/s</small>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">Vault temperature</span>
+            <strong class="hud-value" id="hud-temperature">-196 °C</strong>
+            <small class="hud-note">Live sensor estimate · display only</small>
+          </div>
+          <div class="hud-card hud-objective-card">
+            <span class="hud-label">Current objective</span>
+            <p class="hud-objective" id="hud-objective">Align the sunlight across both reflectors.</p>
+          </div>
+          <div class="hud-card hud-receiver-card">
+            <span class="hud-label">Receiver status</span>
+            <ul class="hud-receiver-list">
+              <li class="hud-receiver" id="hud-receiver-one">
+                <span>Solar 01</span>
+                <strong id="hud-receiver-one-status">OFFLINE</strong>
+              </li>
+              <li class="hud-receiver" id="hud-receiver-two">
+                <span>Solar 02</span>
+                <strong id="hud-receiver-two-status">OFFLINE</strong>
+              </li>
+            </ul>
+          </div>
+          <div class="hud-card hud-barrier-card">
+            <span class="hud-label">Barrier phase</span>
+            <strong class="hud-value hud-barrier-phase" id="hud-barrier-phase">DISABLED</strong>
+            <small class="hud-note" id="hud-barrier-detail">No timed barriers in this sector.</small>
+          </div>
+        </div>
+      </section>
       <nav class="level-menu" id="level-menu" aria-label="Level selection" hidden>
         <p class="level-menu-status" id="level-menu-status" role="status" aria-live="polite">
           Level 1 selected. Level 2 is locked until Level 1 is complete.
