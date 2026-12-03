@@ -2,6 +2,11 @@ const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
 const { width, height } = canvas;
 const gameHeader = document.querySelector(".game-header");
+const musicVolumeControl = document.getElementById("music-volume");
+const musicVolumeValue = document.getElementById("music-volume-value");
+const effectsVolumeControl = document.getElementById("effects-volume");
+const effectsVolumeValue = document.getElementById("effects-volume-value");
+const audioStatus = document.getElementById("audio-status");
 const mainMenu = document.getElementById("main-menu");
 const gameHud = document.getElementById("game-hud");
 const gameResult = document.getElementById("game-result");
@@ -77,6 +82,222 @@ const startLevelTwoButton = document.getElementById("start-level-two");
 const backToMainMenuButton = document.getElementById("back-to-main-menu");
 const PROGRESS_STORAGE_KEY = "cryo-catoptric-unlocked-level";
 const MAX_LEVEL = 2;
+const BACKGROUND_MUSIC_NOTES = Object.freeze([
+  293.66, 349.23, 440, 523.25, 440, 392, 349.23, 261.63,
+]);
+const BACKGROUND_MUSIC_PAD = Object.freeze([73.42, 110, 146.83, 174.61]);
+let audioContext = null;
+let musicGainNode = null;
+let effectsGainNode = null;
+let backgroundMusicTimer = null;
+let backgroundMusicStep = 0;
+let audioResumePromise = null;
+let musicVolume = Number(musicVolumeControl.value);
+let effectsVolume = Number(effectsVolumeControl.value);
+let lastReflectorSoundTime = -Infinity;
+
+function getAudioContext() {
+  if (audioContext) {
+    return audioContext;
+  }
+
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) {
+    audioStatus.textContent = "Web Audio is not supported in this browser.";
+    return null;
+  }
+
+  try {
+    audioContext = new AudioContextConstructor();
+    musicGainNode = audioContext.createGain();
+    effectsGainNode = audioContext.createGain();
+    musicGainNode.gain.value = musicVolume;
+    effectsGainNode.gain.value = effectsVolume;
+    musicGainNode.connect(audioContext.destination);
+    effectsGainNode.connect(audioContext.destination);
+  } catch (error) {
+    audioContext = null;
+    musicGainNode = null;
+    effectsGainNode = null;
+    audioStatus.textContent = "Audio could not be initialized.";
+    console.error("Could not initialize game audio.", error);
+    return null;
+  }
+
+  return audioContext;
+}
+
+function activateAudio() {
+  const audio = getAudioContext();
+  if (!audio) {
+    return Promise.resolve(false);
+  }
+  if (audio.state === "running") {
+    startBackgroundMusic();
+    return Promise.resolve(true);
+  }
+  if (audioResumePromise) {
+    return audioResumePromise;
+  }
+
+  audioResumePromise = audio.resume().then(
+    () => {
+      audioResumePromise = null;
+      if (audio.state !== "running") {
+        return false;
+      }
+      audioStatus.textContent = "Original ambient music and sound effects are active.";
+      startBackgroundMusic();
+      return true;
+    },
+    (error) => {
+      audioResumePromise = null;
+      audioStatus.textContent = "Audio could not be started. Check browser audio permissions.";
+      console.error("Could not start game audio.", error);
+      return false;
+    }
+  );
+  return audioResumePromise;
+}
+
+function startBackgroundMusic() {
+  if (!audioContext || !musicGainNode || backgroundMusicTimer !== null) {
+    return;
+  }
+
+  audioStatus.textContent = "Original ambient music and sound effects are active.";
+  const padFilter = audioContext.createBiquadFilter();
+  padFilter.type = "lowpass";
+  padFilter.frequency.value = 620;
+  padFilter.connect(musicGainNode);
+  for (const frequency of BACKGROUND_MUSIC_PAD) {
+    const oscillator = audioContext.createOscillator();
+    const voiceGain = audioContext.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequency;
+    voiceGain.gain.value = 0.075;
+    oscillator.connect(voiceGain);
+    voiceGain.connect(padFilter);
+    oscillator.start();
+  }
+
+  backgroundMusicStep = 0;
+  playBackgroundMusicNote();
+  backgroundMusicTimer = window.setInterval(playBackgroundMusicNote, 850);
+}
+
+function playBackgroundMusicNote() {
+  if (!audioContext || audioContext.state !== "running" || musicVolume <= 0) {
+    return;
+  }
+  const frequency = BACKGROUND_MUSIC_NOTES[backgroundMusicStep];
+  backgroundMusicStep = (backgroundMusicStep + 1) % BACKGROUND_MUSIC_NOTES.length;
+  scheduleTone(frequency, 0.78, "triangle", 0.16, musicGainNode);
+}
+
+function scheduleTone(frequency, duration, waveform, peak, destination, delay = 0, endFrequency = frequency) {
+  if (!audioContext || audioContext.state !== "running" || !destination) {
+    return;
+  }
+
+  const startTime = audioContext.currentTime + delay;
+  const oscillator = audioContext.createOscillator();
+  const envelope = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(frequency, startTime);
+  if (endFrequency !== frequency) {
+    oscillator.frequency.exponentialRampToValueAtTime(
+      Math.max(30, endFrequency),
+      startTime + duration * 0.8
+    );
+  }
+  envelope.gain.setValueAtTime(0.0001, startTime);
+  envelope.gain.exponentialRampToValueAtTime(peak, startTime + Math.min(0.02, duration / 3));
+  envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+  oscillator.connect(envelope);
+  envelope.connect(destination);
+  oscillator.start(startTime);
+  oscillator.stop(startTime + duration + 0.01);
+  oscillator.onended = () => {
+    oscillator.disconnect();
+    envelope.disconnect();
+  };
+}
+
+function playTone(frequency, duration, waveform = "sine", peak = 0.12, delay = 0, endFrequency = frequency) {
+  if (effectsVolume > 0) {
+    scheduleTone(frequency, duration, waveform, peak, effectsGainNode, delay, endFrequency);
+  }
+}
+
+function playAudioEffect(effect) {
+  void activateAudio().then((ready) => {
+    if (ready) {
+      effect();
+    }
+  });
+}
+
+function playButtonClickSound() {
+  playTone(620, 0.065, "sine", 0.1);
+}
+
+function playReflectorMovementSound() {
+  const now = performance.now();
+  if (now - lastReflectorSoundTime < 170) {
+    return;
+  }
+  lastReflectorSoundTime = now;
+  playTone(230, 0.09, "triangle", 0.09, 0, 390);
+}
+
+function playReceiverActivationSound() {
+  [523.25, 659.25, 783.99].forEach((frequency, index) => {
+    playTone(frequency, 0.24, "sine", 0.14, index * 0.11);
+  });
+}
+
+function playBarrierTransitionSound() {
+  playTone(247, 0.16, "triangle", 0.13);
+  playTone(370, 0.13, "sine", 0.08, 0.07);
+}
+
+function playVictorySound() {
+  [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
+    playTone(frequency, 0.34, "sine", 0.16, index * 0.14);
+  });
+}
+
+function playGameOverSound() {
+  [392, 311.13, 233.08, 174.61].forEach((frequency, index) => {
+    playTone(frequency, 0.38, "triangle", 0.15, index * 0.17);
+  });
+}
+
+function handleAudioButtonClick(event) {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+  const button = event.target.closest("button");
+  if (button && !button.disabled) {
+    playAudioEffect(playButtonClickSound);
+  }
+}
+
+function updateAudioVolumes() {
+  musicVolume = Number(musicVolumeControl.value);
+  effectsVolume = Number(effectsVolumeControl.value);
+  musicVolumeValue.value = `${Math.round(musicVolume * 100)}%`;
+  effectsVolumeValue.value = `${Math.round(effectsVolume * 100)}%`;
+  if (audioContext && musicGainNode) {
+    musicGainNode.gain.setTargetAtTime(musicVolume, audioContext.currentTime, 0.025);
+  }
+  if (audioContext && effectsGainNode) {
+    effectsGainNode.gain.setTargetAtTime(effectsVolume, audioContext.currentTime, 0.025);
+  }
+  void activateAudio();
+}
+
 const LEVEL_ONE_TUTORIAL_STEPS = Object.freeze([
   Object.freeze({
     title: "Move and select",
@@ -1585,6 +1806,7 @@ function updateColourBarrierCycle(deltaTime) {
   while (barrierPhaseElapsed >= COLOUR_BARRIER_PHASE_DURATION) {
     barrierPhaseElapsed -= COLOUR_BARRIER_PHASE_DURATION;
     activeBarrierPhaseIndex = (activeBarrierPhaseIndex + 1) % colourBarriers.length;
+    playBarrierTransitionSound();
   }
 
   const smoothing = 1 - Math.exp(-COLOUR_BARRIER_TRANSITION_SMOOTHING * deltaTime);
@@ -2864,6 +3086,7 @@ function updateReceiverStates(path, deltaTime) {
   }
 
   if (newlyActivated.length > 0) {
+    playReceiverActivationSound();
     const activeCount = activeReceivers.filter((receiver) => receiver.active).length;
     const objectiveMessage = activeCount === activeReceivers.length
       ? "All solar receivers are active. Objective complete."
@@ -3459,11 +3682,13 @@ function advanceLevel() {
 
 function winGame() {
   setGameState(GAME_STATES.VICTORY);
+  playVictorySound();
   restartGameButton.focus();
 }
 
 function endGame() {
   setGameState(GAME_STATES.GAME_OVER);
+  playGameOverSound();
   restartGameButton.focus();
 }
 
@@ -3531,6 +3756,9 @@ function selectReflector(index) {
 }
 
 function handleKeyDown(event) {
+  if (event.target instanceof HTMLInputElement && event.target.type === "range") {
+    return;
+  }
   const key = event.key.toLowerCase();
   if (instructionsDialog.open || creditsDialog.open) {
     if (key === "escape") {
@@ -3561,6 +3789,7 @@ function handleKeyDown(event) {
     || key === "s" || typeof shutterAdjustment === "number";
   if (isActionKey) {
     event.preventDefault();
+    void activateAudio();
   }
 
   if (gameState === GAME_STATES.PLAYING && apertureDirection !== 0) {
@@ -3570,6 +3799,7 @@ function handleKeyDown(event) {
   } else if (gameState === GAME_STATES.PLAYING && frostValveControl) {
     selectReflector(frostValveControl.valveIndex);
     frostValves[frostValveControl.valveIndex].rotationInput[frostValveControl.direction] = true;
+    playReflectorMovementSound();
   } else if (gameState === GAME_STATES.PLAYING && key === "s" && !event.repeat) {
     toggleShutter();
   } else if (gameState === GAME_STATES.PLAYING && typeof shutterAdjustment === "number") {
@@ -3577,6 +3807,7 @@ function handleKeyDown(event) {
   } else if (gameState === GAME_STATES.PLAYING && rotationControl) {
     selectReflector(rotationControl.reflectorIndex);
     reflectors[rotationControl.reflectorIndex].rotationInput[rotationControl.direction] = true;
+    playReflectorMovementSound();
   } else if (gameState === GAME_STATES.PLAYING && isSelectionKey) {
     selectReflector(Number(key) - 1);
   } else if (gameState === GAME_STATES.MENU && (key === "enter" || key === " ")) {
@@ -3639,7 +3870,12 @@ function handlePointerMove(event) {
   const angle = Math.hypot(horizontalOffset, verticalOffset) < 1
     ? 0
     : Math.atan2(horizontalOffset, verticalOffset);
-  reflector.targetAngle = Math.max(reflector.minAngle, Math.min(reflector.maxAngle, angle));
+  const targetAngle = Math.max(reflector.minAngle, Math.min(reflector.maxAngle, angle));
+  const moved = Math.abs(targetAngle - reflector.targetAngle) > 0.025;
+  reflector.targetAngle = targetAngle;
+  if (moved) {
+    playReflectorMovementSound();
+  }
 }
 
 function handlePointerDown(event) {
@@ -3678,6 +3914,9 @@ function handleApertureWheel(event) {
   adjustAperture(event.deltaY < 0 ? 1 : -1);
 }
 
+document.addEventListener("click", handleAudioButtonClick, true);
+musicVolumeControl.addEventListener("input", updateAudioVolumes);
+effectsVolumeControl.addEventListener("input", updateAudioVolumes);
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
 restartGameButton.addEventListener("click", () => startGame(currentLevel));
