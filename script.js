@@ -61,8 +61,25 @@ const FROST_VALVE_ROTATION_KEYS = Object.freeze({
   c: Object.freeze({ valveIndex: 1, direction: "left" }),
   v: Object.freeze({ valveIndex: 1, direction: "right" }),
 });
-const SUNLIGHT_SOURCE = Object.freeze({ x: width / 2, y: 110 });
 const LIGHT_RAY_OFFSETS = Object.freeze([-6, 0, 6]);
+const SUNLIGHT_SOURCES = Object.freeze([
+  Object.freeze({
+    id: "sunlight-01",
+    x: width / 2,
+    y: 110,
+    targetReflectorId: REFLECTOR_LAYOUT[0].id,
+    haloScale: 1,
+  }),
+  Object.freeze({
+    id: "sunlight-02",
+    x: 290,
+    y: 70,
+    targetReflectorId: REFLECTOR_LAYOUT[1].id,
+    targetSurfaceOffset: -65,
+    haloScale: 0.5,
+  }),
+]);
+const TOTAL_LIGHT_RAY_COUNT = LIGHT_RAY_OFFSETS.length * SUNLIGHT_SOURCES.length;
 const APERTURE_GEOMETRY = Object.freeze({
   centerX: width / 2,
   y: 190,
@@ -887,30 +904,31 @@ function drawIceMotes() {
   context.restore();
 }
 
-function drawSunlightSource() {
-  const pulse = 0.91 + Math.sin(animationTime * 1.6) * 0.09;
-  const haloRadius = 82 + pulse * 8;
-  const { x, y } = SUNLIGHT_SOURCE;
+function drawSunlightSource(source, sourceIndex) {
+  const pulse = 0.91 + Math.sin(animationTime * 1.6 + sourceIndex * 0.9) * 0.09;
+  const haloRadius = (82 + pulse * 8) * source.haloScale;
+  const sourceIntensity = sourceIndex === 0 ? 1 : 0.72;
+  const { x, y } = source;
   const halo = context.createRadialGradient(x, y, 3, x, y, haloRadius);
-  halo.addColorStop(0, `rgba(255, 250, 230, ${0.44 * pulse})`);
-  halo.addColorStop(0.16, `rgba(255, 225, 169, ${0.2 * pulse})`);
-  halo.addColorStop(0.5, `rgba(123, 219, 236, ${0.08 * pulse})`);
+  halo.addColorStop(0, `rgba(255, 250, 230, ${0.44 * pulse * sourceIntensity})`);
+  halo.addColorStop(0.16, `rgba(255, 225, 169, ${0.2 * pulse * sourceIntensity})`);
+  halo.addColorStop(0.5, `rgba(123, 219, 236, ${0.08 * pulse * sourceIntensity})`);
   halo.addColorStop(1, "rgba(123, 219, 236, 0)");
   context.fillStyle = halo;
   context.fillRect(x - haloRadius, y - haloRadius, haloRadius * 2, haloRadius * 2);
 
   context.save();
   context.shadowColor = "#fff0bc";
-  context.shadowBlur = 20 + pulse * 8;
+  context.shadowBlur = (20 + pulse * 8) * source.haloScale;
   context.fillStyle = "#fff9e8";
   context.beginPath();
-  context.arc(x, y, 6 + pulse, 0, Math.PI * 2);
+  context.arc(x, y, (6 + pulse) * source.haloScale, 0, Math.PI * 2);
   context.fill();
   context.shadowBlur = 0;
-  context.strokeStyle = `rgba(255, 244, 211, ${0.72 * pulse})`;
-  context.lineWidth = 1.5;
+  context.strokeStyle = `rgba(255, 244, 211, ${0.72 * pulse * sourceIntensity})`;
+  context.lineWidth = 1.5 * source.haloScale;
   context.beginPath();
-  context.arc(x, y, 13 + pulse * 2, 0, Math.PI * 2);
+  context.arc(x, y, (13 + pulse * 2) * source.haloScale, 0, Math.PI * 2);
   context.stroke();
   context.restore();
 }
@@ -1589,13 +1607,18 @@ function collectObstacleWarnings(start, end, warnings) {
   }
 }
 
-function traceLightPath(surfaceOffset) {
-  const [primary] = reflectors;
-  const source = { x: SUNLIGHT_SOURCE.x, y: SUNLIGHT_SOURCE.y + 10 };
+function traceLightPath(surfaceOffset, sourceConfig, sourceIndex, rayIndex, primary) {
+  const source = { x: sourceConfig.x, y: sourceConfig.y + 10 };
+  const pathMetadata = {
+    sourceId: sourceConfig.id,
+    sourceIndex,
+    rayIndex,
+  };
   const firstReflection = calculateReflection(primary, source, surfaceOffset);
   const apertureCrossing = findApertureCrossing(source, firstReflection.hit);
   if (!apertureCrossing.passes) {
     return {
+      ...pathMetadata,
       segments: [{ start: source, end: apertureCrossing.point, reflected: false }],
       reflectorHits: [],
       receiverRays: [],
@@ -1613,6 +1636,7 @@ function traceLightPath(surfaceOffset) {
   const shutterCrossing = findShutterCrossing(source, firstReflection.hit);
   if (!shutterCrossing.passes) {
     return {
+      ...pathMetadata,
       segments: [{ start: source, end: shutterCrossing.point, reflected: false }],
       reflectorHits: [],
       receiverRays: [],
@@ -1648,6 +1672,7 @@ function traceLightPath(surfaceOffset) {
       point: firstObstacleCollision.point,
     });
     return {
+      ...pathMetadata,
       segments,
       reflectorHits,
       receiverRays,
@@ -1699,6 +1724,7 @@ function traceLightPath(surfaceOffset) {
     collectObstacleWarnings(currentPoint, segmentEnd, obstacleWarnings);
     const reflectedDirection = reflectDirection(currentDirection, nearestHit.surfaceNormal);
     const receiverRay = {
+      sourceId: sourceConfig.id,
       hitX: currentPoint.x,
       hitY: currentPoint.y,
       targetX: segmentEnd.x,
@@ -1742,6 +1768,7 @@ function traceLightPath(surfaceOffset) {
     const segmentEnd = obstacleCollision ? obstacleCollision.point : finalTarget;
     collectObstacleWarnings(currentPoint, segmentEnd, obstacleWarnings);
     const terminalRay = {
+      sourceId: sourceConfig.id,
       hitX: currentPoint.x,
       hitY: currentPoint.y,
       targetX: segmentEnd.x,
@@ -1763,6 +1790,7 @@ function traceLightPath(surfaceOffset) {
   }
 
   return {
+    ...pathMetadata,
     segments,
     reflectorHits,
     receiverRays,
@@ -1778,10 +1806,38 @@ function traceLightPath(surfaceOffset) {
 }
 
 function calculateLightPath() {
-  const [primary] = reflectors;
-  const paths = LIGHT_RAY_OFFSETS.map((offset) => traceLightPath(primary.hitOffset + offset));
-  const centralPath = paths[Math.floor(paths.length / 2)];
-  const source = { x: SUNLIGHT_SOURCE.x, y: SUNLIGHT_SOURCE.y + 10 };
+  const sourceGroups = SUNLIGHT_SOURCES.map((sourceConfig, sourceIndex) => {
+    const targetReflector = reflectors.find(
+      (reflector) => reflector.id === sourceConfig.targetReflectorId
+    );
+    if (!targetReflector) {
+      throw new RangeError(`Unknown reflector for sunlight source: ${sourceConfig.id}`);
+    }
+    const targetSurfaceOffset = sourceConfig.targetSurfaceOffset ?? targetReflector.hitOffset;
+
+    return {
+      id: sourceConfig.id,
+      x: sourceConfig.x,
+      y: sourceConfig.y,
+      targetReflectorId: sourceConfig.targetReflectorId,
+      targetSurfaceOffset,
+      paths: LIGHT_RAY_OFFSETS.map((offset, rayIndex) =>
+        traceLightPath(
+          targetSurfaceOffset + offset,
+          sourceConfig,
+          sourceIndex,
+          rayIndex,
+          targetReflector
+        )
+      ),
+    };
+  });
+  const paths = sourceGroups.flatMap((sourceGroup) => sourceGroup.paths);
+  const centralPath = sourceGroups[0].paths[Math.floor(LIGHT_RAY_OFFSETS.length / 2)];
+  const source = {
+    x: SUNLIGHT_SOURCES[0].x,
+    y: SUNLIGHT_SOURCES[0].y + 10,
+  };
   const firstHit = centralPath.reflectorHits[0];
   const primaryHit = firstHit ? firstHit.hit : null;
   const primaryTarget = centralPath.segments[1]
@@ -1801,6 +1857,7 @@ function calculateLightPath() {
   return {
     sourceX: source.x,
     sourceY: source.y,
+    sources: sourceGroups,
     hitX: primaryHit ? primaryHit.x : null,
     hitY: primaryHit ? primaryHit.y : null,
     incomingDirection: centralPath.firstReflection?.incomingDirection ?? null,
@@ -1813,6 +1870,7 @@ function calculateLightPath() {
     reflectorHits: centralPath.reflectorHits,
     receiverRays: paths.flatMap((path) => path.receiverRays),
     finalRay: centralPath.finalRay,
+    totalRayCount: paths.length,
     aperturePassedPaths: paths.filter((path) => path.aperturePassed).length,
     shutterPassedPaths: paths.filter((path) => path.shutterPassed).length,
     obstacleHits,
@@ -1981,14 +2039,24 @@ function drawLightFlare(x, y, radius, intensity, reflected) {
 }
 
 function drawLightRays(path) {
-  const centerPathIndex = Math.floor(path.paths.length / 2);
   path.paths.forEach((rayPath, pathIndex) => {
-    const rayStrength = pathIndex === centerPathIndex ? 1 : 0.48;
+    const sourceIndex = rayPath.sourceIndex;
+    const centerRayIndex = Math.floor(LIGHT_RAY_OFFSETS.length / 2);
+    const rayStrength = rayPath.rayIndex === centerRayIndex
+      ? (sourceIndex === 0 ? 1 : 0.68)
+      : (sourceIndex === 0 ? 0.48 : 0.34);
     const widthScale = getRayWidthScale(rayPath);
     rayPath.segments.forEach((segment, segmentIndex) => {
       const pulse = 0.82
         + 0.18 * (
-          (Math.sin(animationTime * 3.2 + pathIndex * 1.1 + segmentIndex * 0.8) + 1) / 2
+          (
+            Math.sin(
+              animationTime * 3.2
+                + sourceIndex * 1.7
+                + rayPath.rayIndex * 1.1
+                + segmentIndex * 0.8
+            ) + 1
+          ) / 2
         );
       const intensity = rayStrength * pulse;
       drawRayBeam(
@@ -1996,7 +2064,7 @@ function drawLightRays(path) {
         segment.start.y,
         segment.end.x,
         segment.end.y,
-        (segment.reflected ? 3 : pathIndex === centerPathIndex ? 12 : 6) * widthScale,
+        (segment.reflected ? 3 : rayPath.rayIndex === centerRayIndex ? 12 : 6) * widthScale,
         (segment.reflected ? 8 : 3) * widthScale,
         intensity,
         segment.reflected
@@ -2165,7 +2233,7 @@ function render() {
   context.clearRect(0, 0, width, height);
   context.drawImage(environmentLayer, 0, 0);
   drawAperture();
-  drawSunlightSource();
+  SUNLIGHT_SOURCES.forEach(drawSunlightSource);
   context.drawImage(reflectorStandLayer, 0, 0);
   for (const reflector of reflectors) {
     drawParabolicReflector(context, reflector);
@@ -2273,7 +2341,7 @@ function drawApertureStatus() {
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(
-    `APERTURE ${percentOpen}%  ${angleDegrees}°  ${currentLightPath.aperturePassedPaths}/${LIGHT_RAY_OFFSETS.length} RAYS`,
+    `APERTURE ${percentOpen}%  ${angleDegrees}°  ${currentLightPath.aperturePassedPaths}/${TOTAL_LIGHT_RAY_COUNT} RAYS`,
     28,
     110
   );
@@ -2292,7 +2360,7 @@ function drawShutterStatus() {
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(
-    `SHUTTER ${percentOpen}% OPEN  ${currentLightPath.shutterPassedPaths}/${LIGHT_RAY_OFFSETS.length} RAYS`,
+    `SHUTTER ${percentOpen}% OPEN  ${currentLightPath.shutterPassedPaths}/${TOTAL_LIGHT_RAY_COUNT} RAYS`,
     28,
     136
   );
@@ -2661,7 +2729,7 @@ function adjustAperture(direction) {
   apertureWidth = nextWidth;
   currentLightPath = calculateLightPath();
   const percentOpen = Math.round(apertureWidth / maxWidth * 100);
-  setCanvasStatus(`Aperture ${percentOpen}% open; ${currentLightPath.aperturePassedPaths} of ${LIGHT_RAY_OFFSETS.length} light rays pass. ${STATE_MESSAGES[gameState]}`);
+  setCanvasStatus(`Aperture ${percentOpen}% open; ${currentLightPath.aperturePassedPaths} of ${TOTAL_LIGHT_RAY_COUNT} light rays pass. ${STATE_MESSAGES[gameState]}`);
   render();
 }
 
