@@ -3549,12 +3549,7 @@ function startGameLoop() {
   }
 }
 
-function stopGameLoop() {
-  if (animationFrameId !== null) {
-    cancelAnimationFrame(animationFrameId);
-    animationFrameId = null;
-  }
-  previousFrameTime = null;
+function clearHeldControls() {
   for (const reflector of reflectors) {
     reflector.rotationInput.left = false;
     reflector.rotationInput.right = false;
@@ -3565,6 +3560,15 @@ function stopGameLoop() {
   }
   apertureRotationInput.left = false;
   apertureRotationInput.right = false;
+}
+
+function stopGameLoop() {
+  if (animationFrameId !== null) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+  previousFrameTime = null;
+  clearHeldControls();
 }
 
 function drawCenteredText(text, y, font, color) {
@@ -3897,10 +3901,14 @@ function handleKeyDown(event) {
   const shutterAdjustment = SHUTTER_ADJUSTMENT_KEYS[key];
   const apertureDirection = key === "arrowup" ? 1 : key === "arrowdown" ? -1 : 0;
   const isSelectionKey = key === "1" || key === "2";
-  const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r"
-    || key === "m" || isSelectionKey || Boolean(rotationControl) || Boolean(frostValveControl)
+  const isGameControlKey = isSelectionKey || Boolean(rotationControl) || Boolean(frostValveControl)
     || Boolean(apertureRotationDirection) || apertureDirection !== 0
     || key === "s" || typeof shutterAdjustment === "number";
+  if (event.target instanceof HTMLButtonElement && isGameControlKey) {
+    return;
+  }
+  const isActionKey = key === "enter" || key === " " || key === "escape" || key === "r"
+    || key === "m" || isGameControlKey;
   if (isActionKey) {
     event.preventDefault();
     void activateAudio();
@@ -3971,7 +3979,7 @@ function handleKeyUp(event) {
 }
 
 function handlePointerMove(event) {
-  if (gameState !== GAME_STATES.PLAYING) {
+  if (gameState !== GAME_STATES.PLAYING || event.isPrimary === false) {
     return;
   }
 
@@ -3993,19 +4001,32 @@ function handlePointerMove(event) {
 }
 
 function handlePointerDown(event) {
-  if (gameState !== GAME_STATES.PLAYING) {
+  if (gameState !== GAME_STATES.PLAYING || event.button !== 0 || event.isPrimary === false) {
     return;
+  }
+
+  canvas.focus();
+  if (canvas.setPointerCapture && event.isTrusted) {
+    canvas.setPointerCapture(event.pointerId);
   }
 
   const bounds = canvas.getBoundingClientRect();
   const pointerX = (event.clientX - bounds.left) * width / bounds.width;
   const pointerY = (event.clientY - bounds.top) * height / bounds.height;
-  const nearestIndex = reflectors.reduce((nearest, reflector, index) => {
+  const nearestReflector = reflectors.reduce((nearest, reflector, index) => {
     const distance = Math.hypot(pointerX - reflector.centerX, pointerY - reflector.vertexY);
-    return distance < nearest.distance ? { index, distance } : nearest;
-  }, { index: 0, distance: Infinity }).index;
-  selectReflector(nearestIndex);
+    return distance < nearest.distance ? { index, distance, radius: reflector.halfWidth + 24 } : nearest;
+  }, { index: 0, distance: Infinity, radius: 0 });
+  if (nearestReflector.distance <= nearestReflector.radius) {
+    selectReflector(nearestReflector.index);
+  }
   handlePointerMove(event);
+}
+
+function handlePointerEnd(event) {
+  if (canvas.hasPointerCapture && canvas.hasPointerCapture(event.pointerId)) {
+    canvas.releasePointerCapture(event.pointerId);
+  }
 }
 
 function handleApertureWheel(event) {
@@ -4033,6 +4054,12 @@ musicVolumeControl.addEventListener("input", updateAudioVolumes);
 effectsVolumeControl.addEventListener("input", updateAudioVolumes);
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
+window.addEventListener("blur", clearHeldControls);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearHeldControls();
+  }
+});
 restartGameButton.addEventListener("click", () => startGame(currentLevel));
 resultMainMenuButton.addEventListener("click", returnToMenu);
 pauseGameButton.addEventListener("click", pauseGame);
@@ -4058,6 +4085,8 @@ tutorialDialog.addEventListener("cancel", (event) => {
 });
 canvas.addEventListener("pointermove", handlePointerMove);
 canvas.addEventListener("pointerdown", handlePointerDown);
+canvas.addEventListener("pointerup", handlePointerEnd);
+canvas.addEventListener("pointercancel", handlePointerEnd);
 canvas.addEventListener("wheel", handleApertureWheel, { passive: false });
 window.CryoCatoptricGame = Object.freeze({
   states: GAME_STATES,

@@ -171,6 +171,9 @@ h1 {
   aspect-ratio: 8 / 5;
   background: #07131d;
   cursor: crosshair;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 #game-canvas:focus-visible {
