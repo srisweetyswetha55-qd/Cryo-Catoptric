@@ -800,6 +800,15 @@ function drawParabolicReflector(targetContext, reflector) {
   sheen.addColorStop(1, "rgba(5, 28, 43, 0.55)");
   reflectorContext.fillStyle = sheen;
   reflectorContext.fillRect(centerX - halfWidth, rimY, halfWidth * 2, vertexY - rimY);
+  const glintPhase = reflector.id === "reflector-02" ? Math.PI : 0;
+  const glintX = centerX + Math.sin(animationTime * 0.78 + glintPhase) * halfWidth * 0.72;
+  const glintPulse = 0.5 + Math.sin(animationTime * 1.9 + glintPhase) * 0.5;
+  const glint = reflectorContext.createLinearGradient(glintX - 24, 0, glintX + 24, 0);
+  glint.addColorStop(0, "rgba(224, 253, 255, 0)");
+  glint.addColorStop(0.5, `rgba(224, 253, 255, ${0.08 + glintPulse * 0.18})`);
+  glint.addColorStop(1, "rgba(224, 253, 255, 0)");
+  reflectorContext.fillStyle = glint;
+  reflectorContext.fillRect(centerX - halfWidth, rimY, halfWidth * 2, vertexY - rimY);
   reflectorContext.restore();
 
   for (let rib = -2; rib <= 2; rib += 1) {
@@ -1824,13 +1833,36 @@ function updateColourBarrierCycle(deltaTime) {
 
 function drawIceMotes() {
   context.save();
+  context.globalCompositeOperation = "lighter";
   for (const mote of iceMotes) {
-    const shimmer = 0.35 + (Math.sin(animationTime * 2 + mote.phase) + 1) * 0.2;
+    const shimmer = 0.28 + (Math.sin(animationTime * 2.4 + mote.phase) + 1) * 0.28;
+    const radius = mote.size * (1.4 + shimmer * 0.8);
+    context.save();
+    context.translate(mote.x, mote.y);
+    context.rotate(animationTime * 0.42 + mote.phase);
     context.globalAlpha = shimmer;
-    context.fillStyle = "#b9f5ff";
+    context.strokeStyle = "rgba(185, 245, 255, 0.42)";
+    context.lineWidth = 0.65;
     context.beginPath();
-    context.arc(mote.x, mote.y, mote.size, 0, Math.PI * 2);
+    context.moveTo(0, radius * 2.2);
+    context.lineTo(0, -radius * 1.8);
+    context.stroke();
+    context.fillStyle = "#d8fbff";
+    context.shadowColor = "#8deaff";
+    context.shadowBlur = 5;
+    context.beginPath();
+    context.moveTo(0, -radius);
+    context.lineTo(radius * 0.28, -radius * 0.28);
+    context.lineTo(radius, 0);
+    context.lineTo(radius * 0.28, radius * 0.28);
+    context.lineTo(0, radius);
+    context.lineTo(-radius * 0.28, radius * 0.28);
+    context.lineTo(-radius, 0);
+    context.lineTo(-radius * 0.28, -radius * 0.28);
+    context.closePath();
     context.fill();
+    context.shadowBlur = 0;
+    context.restore();
   }
   context.restore();
 }
@@ -1861,6 +1893,24 @@ function drawSunlightSource(source, sourceIndex) {
   context.beginPath();
   context.arc(x, y, (13 + pulse * 2) * source.haloScale, 0, Math.PI * 2);
   context.stroke();
+  context.restore();
+
+  context.save();
+  context.globalCompositeOperation = "lighter";
+  for (let moteIndex = 0; moteIndex < 3; moteIndex += 1) {
+    const orbitAngle = animationTime * 0.72 + sourceIndex * 1.4
+      + moteIndex * Math.PI * 2 / 3;
+    const orbitRadius = (22 + moteIndex * 5) * source.haloScale;
+    const moteX = x + Math.cos(orbitAngle) * orbitRadius;
+    const moteY = y + Math.sin(orbitAngle) * orbitRadius * 0.62;
+    context.globalAlpha = 0.42 + pulse * 0.28;
+    context.fillStyle = "#fff4c9";
+    context.shadowColor = "#ffe6a1";
+    context.shadowBlur = 7;
+    context.beginPath();
+    context.arc(moteX, moteY, 1.2 * source.haloScale, 0, Math.PI * 2);
+    context.fill();
+  }
   context.restore();
 }
 
@@ -2184,6 +2234,22 @@ function drawColourBarriers() {
     context.shadowBlur = activation * (8 + pulse * 8);
     context.fillRect(left, fieldTop, width, 14);
     context.shadowBlur = 0;
+    if (activation > 0.08) {
+      const sweepProgress = (animationTime * 0.36 + centerX / width) % 1;
+      const sweepX = left + sweepProgress * width;
+      const sweep = context.createLinearGradient(sweepX - 12, 0, sweepX + 12, 0);
+      sweep.addColorStop(0, "rgba(255, 255, 255, 0)");
+      sweep.addColorStop(0.5, "rgba(255, 255, 255, 0.82)");
+      sweep.addColorStop(1, "rgba(255, 255, 255, 0)");
+      context.save();
+      context.beginPath();
+      context.rect(left, fieldTop, width, 14);
+      context.clip();
+      context.globalAlpha = activation * 0.38;
+      context.fillStyle = sweep;
+      context.fillRect(left, fieldTop, width, 14);
+      context.restore();
+    }
     context.globalAlpha = 1;
     context.strokeStyle = color;
     context.globalAlpha = 0.3 + activation * 0.7;
@@ -2982,6 +3048,29 @@ function drawLightFlare(x, y, radius, intensity, reflected) {
   context.restore();
 }
 
+function drawBeamShimmer(segment, intensity, reflected, phase) {
+  if (Math.hypot(
+    segment.end.x - segment.start.x,
+    segment.end.y - segment.start.y
+  ) < 28) {
+    return;
+  }
+
+  context.save();
+  context.globalCompositeOperation = "lighter";
+  context.globalAlpha = 0.22 * intensity;
+  context.lineCap = "round";
+  context.setLineDash([5, 23]);
+  context.lineDashOffset = -(animationTime * 38 + phase);
+  context.strokeStyle = reflected ? "#e5fcff" : "#fff3ca";
+  context.lineWidth = 1.1;
+  context.beginPath();
+  context.moveTo(segment.start.x, segment.start.y);
+  context.lineTo(segment.end.x, segment.end.y);
+  context.stroke();
+  context.restore();
+}
+
 function drawLightRays(path) {
   path.paths.forEach((rayPath, pathIndex) => {
     const sourceIndex = rayPath.sourceIndex;
@@ -3013,6 +3102,14 @@ function drawLightRays(path) {
         intensity,
         segment.reflected
       );
+      if (rayPath.rayIndex === centerRayIndex) {
+        drawBeamShimmer(
+          segment,
+          intensity,
+          segment.reflected,
+          sourceIndex * 12 + segmentIndex * 7
+        );
+      }
       drawBeamParticles(
         segment,
         intensity,
@@ -3147,6 +3244,23 @@ function drawReceivers() {
       context.lineWidth = 2;
       context.stroke();
       context.globalAlpha = 1;
+      context.save();
+      context.globalCompositeOperation = "lighter";
+      for (let nodeIndex = 0; nodeIndex < 3; nodeIndex += 1) {
+        const orbitAngle = receiver.activationTime * 1.25
+          + nodeIndex * Math.PI * 2 / 3;
+        const orbitRadius = 19 + Math.sin(receiver.activationTime * 2 + nodeIndex) * 1.5;
+        const nodeX = receiver.x + Math.cos(orbitAngle) * orbitRadius;
+        const nodeY = receiver.y + Math.sin(orbitAngle) * orbitRadius;
+        context.globalAlpha = 0.48 + pulse * 0.32;
+        context.fillStyle = "#dffeff";
+        context.shadowColor = "#8ff4ff";
+        context.shadowBlur = 6;
+        context.beginPath();
+        context.arc(nodeX, nodeY, 1.35, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
     } else if (receiver.charge > 0) {
       context.beginPath();
       context.arc(
