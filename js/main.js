@@ -1,11 +1,16 @@
 import { CanvasManager } from './canvas.js';
 import { GameState, GameStateManager } from './state.js';
 import { VaultEnvironment } from './vault.js';
+import { ParabolicReflector } from './reflector.js';
 
 const canvasEl = document.getElementById('game-canvas');
 const canvasManager = new CanvasManager(canvasEl);
 const stateManager = new GameStateManager();
 const vault = new VaultEnvironment();
+const reflector = new ParabolicReflector(
+  canvasManager.width * 0.16,
+  canvasManager.height * 0.5
+);
 
 // UI Overlays
 const overlays = {
@@ -43,19 +48,27 @@ stateManager.registerState(GameState.MENU, {
 });
 
 stateManager.registerState(GameState.PLAYING, {
+  onEnter() {
+    if (stateManager.previousState === GameState.MENU || stateManager.previousState === GameState.GAME_OVER) {
+      reflector.reset(canvasManager.width * 0.16, canvasManager.height * 0.5);
+    }
+  },
   update(dt, data) {
     data.elapsedTime += dt;
     vault.update(dt, canvasManager.width, canvasManager.height);
+    reflector.update(dt, vault.getCollisionBounds(canvasManager.width, canvasManager.height));
     updateHud(data);
   },
   render(ctx, width, height) {
     vault.render(ctx, width, height);
+    reflector.render(ctx);
   },
 });
 
 stateManager.registerState(GameState.PAUSED, {
   render(ctx, width, height) {
     vault.render(ctx, width, height);
+    reflector.render(ctx);
   },
 });
 

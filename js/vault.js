@@ -149,9 +149,23 @@ export class VaultEnvironment {
     ctx.restore();
   }
 
+  /**
+   * Returns wall thickness and interior baffle rectangles for collision checks.
+   * @param {number} width
+   * @param {number} height
+   */
+  getCollisionBounds(width, height) {
+    const wallThickness = Math.max(22, Math.min(width, height) * 0.035);
+    const baffles = [
+      { x: width * 0.34, y: height * 0.28, w: 22, h: height * 0.28 },
+      { x: width * 0.64, y: height * 0.44, w: 22, h: height * 0.28 },
+    ];
+    return { wallThickness, width, height, baffles };
+  }
+
   _drawFrozenWalls(ctx, width, height) {
     ctx.save();
-    const wallThickness = Math.max(22, Math.min(width, height) * 0.035);
+    const { wallThickness, baffles } = this.getCollisionBounds(width, height);
 
     // Outer vault perimeter walls
     ctx.fillStyle = '#0f2338';
@@ -169,12 +183,6 @@ export class VaultEnvironment {
       width - wallThickness * 2,
       height - wallThickness * 2
     );
-
-    // Interior tutorial baffle walls (frozen bulkheads)
-    const baffles = [
-      { x: width * 0.34, y: height * 0.28, w: 22, h: height * 0.28 },
-      { x: width * 0.64, y: height * 0.44, w: 22, h: height * 0.28 },
-    ];
 
     for (const b of baffles) {
       ctx.fillStyle = '#132c45';
