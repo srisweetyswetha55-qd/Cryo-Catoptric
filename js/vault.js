@@ -29,13 +29,21 @@ export class VaultEnvironment {
             { id: 'HB-2', rx: 0.62, ry: 0.52, w: 24, h: 0.26, heat: 0, melted: false },
           ]
         : [];
+    this.colorBarriers =
+      level === 4
+        ? [
+            { id: 'CB-CYAN', color: '#5ce1e6', rx: 0.4, ry: 0.18, w: 20, h: 0.22 },
+            { id: 'CB-AMBER', color: '#ffb84d', rx: 0.58, ry: 0.42, w: 20, h: 0.22 },
+            { id: 'CB-VIOLET', color: '#b47aff', rx: 0.72, ry: 0.64, w: 20, h: 0.22 },
+          ]
+        : [];
   }
 
   /**
    * Resets all solar receiver activation states for the current level.
    */
   resetReceivers() {
-    if (this.level === 3) {
+    if (this.level >= 3) {
       this.receiverStates = {
         'SR-01': { charge: 0, activated: false },
         'SR-02': { charge: 0, activated: false },
@@ -167,6 +175,7 @@ export class VaultEnvironment {
     this._drawFrozenMachinery(ctx, width, height);
     this._drawFrozenWalls(ctx, width, height);
     this._drawHeatBarriers(ctx, width, height);
+    this._drawColorBarriers(ctx, width, height);
     this._drawHeatPathways(ctx, width, height);
     this._drawRelayReflectors(ctx, width, height);
     this._drawSolarReceivers(ctx, width, height);
@@ -255,7 +264,17 @@ export class VaultEnvironment {
   getCollisionBounds(width, height) {
     const wallThickness = Math.max(22, Math.min(width, height) * 0.035);
     let baffles;
-    if (this.level === 3) {
+    if (this.level === 4) {
+      const osc1 = Math.sin(this.time * 1.6) * height * 0.14;
+      const osc2 = Math.cos(this.time * 1.3) * height * 0.14;
+      baffles = [
+        { x: width * 0.3, y: height * 0.35 + osc1, w: 22, h: height * 0.22 },
+        { x: width * 0.5, y: height * 0.45 + osc2, w: 22, h: height * 0.22 },
+      ];
+      for (const cb of this.colorBarriers || []) {
+        baffles.push({ x: width * cb.rx, y: height * cb.ry, w: cb.w, h: height * cb.h });
+      }
+    } else if (this.level === 3) {
       baffles = [
         { x: width * 0.28, y: height * 0.45, w: 22, h: height * 0.3 },
       ];
@@ -359,6 +378,22 @@ export class VaultEnvironment {
     ctx.restore();
   }
 
+  _drawColorBarriers(ctx, width, height) {
+    if (!this.colorBarriers || this.colorBarriers.length === 0) return;
+    ctx.save();
+    for (const cb of this.colorBarriers) {
+      const x = width * cb.rx;
+      const y = height * cb.ry;
+      const h = height * cb.h;
+      ctx.fillStyle = `${cb.color}33`;
+      ctx.fillRect(x, y, cb.w, h);
+      ctx.strokeStyle = cb.color;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(x, y, cb.w, h);
+    }
+    ctx.restore();
+  }
+
   _drawHeatBarriers(ctx, width, height) {
     if (this.heatBarriers.length === 0) return;
     ctx.save();
@@ -383,6 +418,13 @@ export class VaultEnvironment {
    * Returns stationary relay reflectors for advanced levels.
    */
   getRelayReflectors(width, height) {
+    if (this.level === 4) {
+      return [
+        { x: width * 0.36, y: height * 0.16, angle: Math.PI * 0.68, radius: 32, arcSpan: Math.PI * 0.68 },
+        { x: width * 0.56, y: height * 0.82, angle: -Math.PI * 0.32, radius: 32, arcSpan: Math.PI * 0.68 },
+        { x: width * 0.74, y: height * 0.2, angle: Math.PI * 0.78, radius: 32, arcSpan: Math.PI * 0.68 },
+      ];
+    }
     if (this.level !== 2) return [];
     return [
       { x: width * 0.42, y: height * 0.24, angle: Math.PI * 0.72, radius: 34, arcSpan: Math.PI * 0.68 },
@@ -557,7 +599,7 @@ export class VaultEnvironment {
    * @param {number} height
    */
   getSolarReceivers(width, height) {
-    if (this.level === 2) {
+    if (this.level >= 2) {
       return [
         { x: width * 0.86, y: height * 0.22, radius: 24, label: 'SR-01' },
         { x: width * 0.86, y: height * 0.5, radius: 24, label: 'SR-02' },

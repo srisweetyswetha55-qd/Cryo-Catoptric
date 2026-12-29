@@ -76,7 +76,7 @@ function startNewRun(level = 1) {
   // Configure reflectors for the level
   reflectors.forEach((r) => r.destroy());
   reflectors.length = 0;
-  if (level === 2) {
+  if (level >= 2) {
     reflectors.push(
       new ParabolicReflector(canvasManager.width * 0.16, canvasManager.height * 0.35, 'R-1'),
       new ParabolicReflector(canvasManager.width * 0.52, canvasManager.height * 0.22, 'R-2')
@@ -175,8 +175,8 @@ stateManager.registerState(GameState.PLAYING, {
       stateManager.setState(GameState.GAME_OVER);
     } else if (activated >= total && level3Complete) {
       gameoverTitle.textContent =
-        data.level >= 3 ? 'ALL VAULTS CLEARED — VICTORY!' : `LEVEL ${data.level} COMPLETE`;
-      btnNextLevel.classList.toggle('hidden', data.level >= 3);
+        data.level >= 4 ? 'ALL VAULTS CLEARED — VICTORY!' : `LEVEL ${data.level} COMPLETE`;
+      btnNextLevel.classList.toggle('hidden', data.level >= 4);
       stateManager.setState(GameState.GAME_OVER);
     }
   },
