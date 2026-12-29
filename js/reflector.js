@@ -7,9 +7,11 @@ export class ParabolicReflector {
    * @param {number} x
    * @param {number} y
    */
-  constructor(x = 200, y = 300) {
+  constructor(x = 200, y = 300, label = 'R-1') {
     this.x = x;
     this.y = y;
+    this.label = label;
+    this.isSelected = true;
     this.vx = 0;
     this.vy = 0;
 
@@ -29,7 +31,7 @@ export class ParabolicReflector {
   _bindInput() {
     this._onKeyDown = (e) => {
       this.keys.add(e.key.toLowerCase());
-      if (['q', 'e', 'j', 'l'].includes(e.key.toLowerCase())) {
+      if (this.isSelected && ['q', 'e', 'j', 'l'].includes(e.key.toLowerCase())) {
         this.mouseAimActive = false;
       }
     };
@@ -37,6 +39,7 @@ export class ParabolicReflector {
       this.keys.delete(e.key.toLowerCase());
     };
     this._onMouseMove = (e) => {
+      if (!this.isSelected) return;
       const canvas = document.getElementById('game-canvas');
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
@@ -72,13 +75,15 @@ export class ParabolicReflector {
    * @param {{ wallThickness: number, width: number, height: number, baffles: Array<{x:number,y:number,w:number,h:number}> }} bounds
    */
   update(dt, bounds) {
-    // 1. Movement input
+    // 1. Movement input (only when selected)
     let ix = 0;
     let iy = 0;
-    if (this.keys.has('a') || this.keys.has('arrowleft')) ix -= 1;
-    if (this.keys.has('d') || this.keys.has('arrowright')) ix += 1;
-    if (this.keys.has('w') || this.keys.has('arrowup')) iy -= 1;
-    if (this.keys.has('s') || this.keys.has('arrowdown')) iy += 1;
+    if (this.isSelected) {
+      if (this.keys.has('a') || this.keys.has('arrowleft')) ix -= 1;
+      if (this.keys.has('d') || this.keys.has('arrowright')) ix += 1;
+      if (this.keys.has('w') || this.keys.has('arrowup')) iy -= 1;
+      if (this.keys.has('s') || this.keys.has('arrowdown')) iy += 1;
+    }
 
     if (ix !== 0 && iy !== 0) {
       const inv = 1 / Math.SQRT2;
@@ -95,20 +100,23 @@ export class ParabolicReflector {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
-    // 2. Tilt / Rotation input
-    let rotInput = 0;
-    if (this.keys.has('q') || this.keys.has('j')) rotInput -= 1;
-    if (this.keys.has('e') || this.keys.has('l')) rotInput += 1;
+    // 2. Tilt / Rotation input (Shift for fine alignment)
+    if (this.isSelected) {
+      let rotInput = 0;
+      if (this.keys.has('q') || this.keys.has('j')) rotInput -= 1;
+      if (this.keys.has('e') || this.keys.has('l')) rotInput += 1;
 
-    if (rotInput !== 0) {
-      this.targetAngle = this.angle + rotInput * this.rotateSpeed * dt;
-      this.angle = this.targetAngle;
-    } else if (this.mouseAimActive) {
-      // Smooth shortest-angle interpolation toward mouse cursor
-      let diff = this.targetAngle - this.angle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      this.angle += diff * Math.min(1, dt * 10);
+      const precision = this.keys.has('shift') ? 0.35 : 1;
+      if (rotInput !== 0) {
+        this.targetAngle = this.angle + rotInput * this.rotateSpeed * precision * dt;
+        this.angle = this.targetAngle;
+      } else if (this.mouseAimActive) {
+        // Smooth shortest-angle interpolation toward mouse cursor
+        let diff = this.targetAngle - this.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.angle += diff * Math.min(1, dt * 10);
+      }
     }
 
     // 3. Collision boundaries (outer walls + interior baffles)
@@ -144,6 +152,17 @@ export class ParabolicReflector {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
+
+    // Selection ring for active reflector
+    if (this.isSelected) {
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 10, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(92, 225, 230, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Outer parabolic dish arc
     const startA = -this.arcSpan / 2;

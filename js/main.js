@@ -8,11 +8,19 @@ const canvasEl = document.getElementById('game-canvas');
 const canvasManager = new CanvasManager(canvasEl);
 const stateManager = new GameStateManager();
 const vault = new VaultEnvironment();
-const reflector = new ParabolicReflector(
-  canvasManager.width * 0.16,
-  canvasManager.height * 0.5
-);
+const reflectors = [
+  new ParabolicReflector(canvasManager.width * 0.16, canvasManager.height * 0.5, 'R-1'),
+];
+let activeReflectorIndex = 0;
 const solarBeam = new SolarBeamSystem();
+
+function selectReflector(index) {
+  if (index < 0 || index >= reflectors.length) return;
+  activeReflectorIndex = index;
+  reflectors.forEach((r, i) => {
+    r.isSelected = i === activeReflectorIndex;
+  });
+}
 
 // UI Overlays
 const overlays = {
@@ -49,7 +57,22 @@ function startNewRun(level = 1) {
   stateManager.data.level = level;
   stateManager.data.integrity = 100;
   vault.setLevel(level);
-  reflector.reset(canvasManager.width * 0.16, canvasManager.height * 0.5);
+
+  // Configure reflectors for the level
+  reflectors.forEach((r) => r.destroy());
+  reflectors.length = 0;
+  if (level === 2) {
+    reflectors.push(
+      new ParabolicReflector(canvasManager.width * 0.16, canvasManager.height * 0.35, 'R-1'),
+      new ParabolicReflector(canvasManager.width * 0.52, canvasManager.height * 0.22, 'R-2')
+    );
+  } else {
+    reflectors.push(
+      new ParabolicReflector(canvasManager.width * 0.16, canvasManager.height * 0.5, 'R-1')
+    );
+  }
+  selectReflector(0);
+
   btnNextLevel.classList.add('hidden');
   stateManager.setState(GameState.PLAYING);
 }
@@ -73,15 +96,19 @@ stateManager.registerState(GameState.PLAYING, {
     const fractures = vault.getFrostFractures(canvasManager.width, canvasManager.height);
 
     vault.update(dt, canvasManager.width, canvasManager.height);
-    reflector.update(dt, bounds);
-    solarBeam.update(dt, canvasManager.width, canvasManager.height, [reflector, ...relays], bounds, receivers);
+    for (const r of reflectors) {
+      r.update(dt, bounds);
+    }
+    solarBeam.update(dt, canvasManager.width, canvasManager.height, [...reflectors, ...relays], bounds, receivers);
     vault.updateReceivers(dt, solarBeam.hitReceivers);
 
     // Check frost fracture hazard zones
-    for (const f of fractures) {
-      const dist = Math.hypot(reflector.x - f.x, reflector.y - f.y);
-      if (dist < f.radius + reflector.radius * 0.5) {
-        data.integrity = Math.max(0, (data.integrity ?? 100) - dt * 35);
+    for (const r of reflectors) {
+      for (const f of fractures) {
+        const dist = Math.hypot(r.x - f.x, r.y - f.y);
+        if (dist < f.radius + r.radius * 0.5) {
+          data.integrity = Math.max(0, (data.integrity ?? 100) - dt * 35);
+        }
       }
     }
 
@@ -105,7 +132,9 @@ stateManager.registerState(GameState.PLAYING, {
   render(ctx, width, height) {
     vault.render(ctx, width, height);
     solarBeam.render(ctx);
-    reflector.render(ctx);
+    for (const r of reflectors) {
+      r.render(ctx);
+    }
   },
 });
 
@@ -113,7 +142,9 @@ stateManager.registerState(GameState.PAUSED, {
   render(ctx, width, height) {
     vault.render(ctx, width, height);
     solarBeam.render(ctx);
-    reflector.render(ctx);
+    for (const r of reflectors) {
+      r.render(ctx);
+    }
   },
 });
 
@@ -168,11 +199,28 @@ window.addEventListener('keydown', (e) => {
     } else if (stateManager.currentState === GameState.PAUSED) {
       stateManager.setState(GameState.PLAYING);
     }
+  } else if (e.key === 'Tab' && stateManager.currentState === GameState.PLAYING) {
+    e.preventDefault();
+    selectReflector((activeReflectorIndex + 1) % reflectors.length);
+  } else if ((e.key === '1' || e.key === '2') && stateManager.currentState === GameState.PLAYING) {
+    selectReflector(Number(e.key) - 1);
   } else if (e.key === ' ' || e.key === 'Enter') {
     if (stateManager.currentState === GameState.MENU) {
       e.preventDefault();
       startNewRun(1);
     }
+  }
+});
+
+// Click on canvas to select a reflector
+canvasEl.addEventListener('mousedown', (e) => {
+  if (stateManager.currentState !== GameState.PLAYING) return;
+  const rect = canvasEl.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const idx = reflectors.findIndex((r) => Math.hypot(mx - r.x, my - r.y) <= r.radius + 12);
+  if (idx !== -1) {
+    selectReflector(idx);
   }
 });
 
