@@ -3,6 +3,7 @@ import { GameState, GameStateManager } from './state.js';
 import { VaultEnvironment } from './vault.js';
 import { ParabolicReflector } from './reflector.js';
 import { SolarBeamSystem } from './beam.js';
+import { FrostFractureSystem } from './fractures.js';
 
 const canvasEl = document.getElementById('game-canvas');
 const canvasManager = new CanvasManager(canvasEl);
@@ -13,6 +14,7 @@ const reflectors = [
 ];
 let activeReflectorIndex = 0;
 const solarBeam = new SolarBeamSystem();
+const fractureSystem = new FrostFractureSystem();
 
 function selectReflector(index) {
   if (index < 0 || index >= reflectors.length) return;
@@ -72,6 +74,7 @@ function startNewRun(level = 1) {
     );
   }
   selectReflector(0);
+  fractureSystem.setZones(vault.getFrostFractures(canvasManager.width, canvasManager.height));
 
   btnNextLevel.classList.add('hidden');
   stateManager.setState(GameState.PLAYING);
@@ -93,22 +96,19 @@ stateManager.registerState(GameState.PLAYING, {
     const bounds = vault.getCollisionBounds(canvasManager.width, canvasManager.height);
     const receivers = vault.getSolarReceivers(canvasManager.width, canvasManager.height);
     const relays = vault.getRelayReflectors(canvasManager.width, canvasManager.height);
-    const fractures = vault.getFrostFractures(canvasManager.width, canvasManager.height);
 
     vault.update(dt, canvasManager.width, canvasManager.height);
+    fractureSystem.update(dt);
     for (const r of reflectors) {
       r.update(dt, bounds);
     }
     solarBeam.update(dt, canvasManager.width, canvasManager.height, [...reflectors, ...relays], bounds, receivers);
     vault.updateReceivers(dt, solarBeam.hitReceivers);
 
-    // Check frost fracture hazard zones
+    // Check spreading frost fracture hazard zones
     for (const r of reflectors) {
-      for (const f of fractures) {
-        const dist = Math.hypot(r.x - f.x, r.y - f.y);
-        if (dist < f.radius + r.radius * 0.5) {
-          data.integrity = Math.max(0, (data.integrity ?? 100) - dt * 35);
-        }
+      if (fractureSystem.isOverlapping(r.x, r.y, r.radius)) {
+        data.integrity = Math.max(0, (data.integrity ?? 100) - dt * 35);
       }
     }
 
@@ -131,6 +131,7 @@ stateManager.registerState(GameState.PLAYING, {
   },
   render(ctx, width, height) {
     vault.render(ctx, width, height);
+    fractureSystem.render(ctx);
     solarBeam.render(ctx);
     for (const r of reflectors) {
       r.render(ctx);
@@ -141,6 +142,7 @@ stateManager.registerState(GameState.PLAYING, {
 stateManager.registerState(GameState.PAUSED, {
   render(ctx, width, height) {
     vault.render(ctx, width, height);
+    fractureSystem.render(ctx);
     solarBeam.render(ctx);
     for (const r of reflectors) {
       r.render(ctx);
