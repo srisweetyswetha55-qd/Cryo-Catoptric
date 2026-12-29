@@ -2,6 +2,7 @@ import { CanvasManager } from './canvas.js';
 import { GameState, GameStateManager } from './state.js';
 import { VaultEnvironment } from './vault.js';
 import { ParabolicReflector } from './reflector.js';
+import { SolarBeamSystem } from './beam.js';
 
 const canvasEl = document.getElementById('game-canvas');
 const canvasManager = new CanvasManager(canvasEl);
@@ -11,6 +12,7 @@ const reflector = new ParabolicReflector(
   canvasManager.width * 0.16,
   canvasManager.height * 0.5
 );
+const solarBeam = new SolarBeamSystem();
 
 // UI Overlays
 const overlays = {
@@ -55,12 +57,21 @@ stateManager.registerState(GameState.PLAYING, {
   },
   update(dt, data) {
     data.elapsedTime += dt;
+    const bounds = vault.getCollisionBounds(canvasManager.width, canvasManager.height);
+    const receivers = vault.getSolarReceivers(canvasManager.width, canvasManager.height);
+
     vault.update(dt, canvasManager.width, canvasManager.height);
-    reflector.update(dt, vault.getCollisionBounds(canvasManager.width, canvasManager.height));
+    reflector.update(dt, bounds);
+    solarBeam.update(dt, canvasManager.width, canvasManager.height, reflector, bounds, receivers);
+
+    if (solarBeam.hitReceivers.size > 0) {
+      data.score += dt * 100 * solarBeam.hitReceivers.size;
+    }
     updateHud(data);
   },
   render(ctx, width, height) {
     vault.render(ctx, width, height);
+    solarBeam.render(ctx);
     reflector.render(ctx);
   },
 });
@@ -68,6 +79,7 @@ stateManager.registerState(GameState.PLAYING, {
 stateManager.registerState(GameState.PAUSED, {
   render(ctx, width, height) {
     vault.render(ctx, width, height);
+    solarBeam.render(ctx);
     reflector.render(ctx);
   },
 });

@@ -201,11 +201,20 @@ export class VaultEnvironment {
     ctx.restore();
   }
 
-  _drawSolarReceivers(ctx, width, height) {
-    const receivers = [
-      { x: width * 0.84, y: height * 0.26, label: 'SR-01' },
-      { x: width * 0.84, y: height * 0.72, label: 'SR-02' },
+  /**
+   * Returns solar receiver descriptors for rendering and beam collision.
+   * @param {number} width
+   * @param {number} height
+   */
+  getSolarReceivers(width, height) {
+    return [
+      { x: width * 0.84, y: height * 0.26, radius: 24, label: 'SR-01' },
+      { x: width * 0.84, y: height * 0.72, radius: 24, label: 'SR-02' },
     ];
+  }
+
+  _drawSolarReceivers(ctx, width, height) {
+    const receivers = this.getSolarReceivers(width, height);
 
     const pulse = 0.65 + 0.35 * Math.sin(this.time * 2.6);
 
