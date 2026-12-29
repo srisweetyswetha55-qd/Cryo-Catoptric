@@ -40,6 +40,9 @@ const hudObjective = document.getElementById('hud-objective');
 const hudEnergy = document.getElementById('hud-energy');
 const hudTemp = document.getElementById('hud-temp');
 const finalScore = document.getElementById('final-score');
+const finalLevel = document.getElementById('final-level');
+const finalTime = document.getElementById('final-time');
+const finalTemp = document.getElementById('final-temp');
 const gameoverTitle = document.getElementById('gameover-title');
 const btnNextLevel = document.getElementById('btn-next-level');
 
@@ -229,6 +232,9 @@ stateManager.registerState(GameState.PAUSED, {
 stateManager.registerState(GameState.GAME_OVER, {
   onEnter(data) {
     finalScore.textContent = String(Math.floor(data.score));
+    finalLevel.textContent = `${data.level} / 5`;
+    finalTime.textContent = `${data.elapsedTime.toFixed(1)}s`;
+    finalTemp.textContent = `${Math.round(data.temperature ?? -20)}°C`;
   },
   render(ctx, width, height) {
     vault.render(ctx, width, height);
@@ -263,7 +269,10 @@ document.getElementById('btn-quit').addEventListener('click', () => {
   stateManager.setState(GameState.MENU);
 });
 
-document.getElementById('btn-restart').addEventListener('click', () => startNewRun(stateManager.data.level));
+document.getElementById('btn-restart').addEventListener('click', () => {
+  const replayLevel = gameoverTitle.textContent.includes('VICTORY') ? 1 : stateManager.data.level;
+  startNewRun(replayLevel);
+});
 
 document.getElementById('btn-menu').addEventListener('click', () => {
   stateManager.setState(GameState.MENU);

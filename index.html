@@ -67,7 +67,24 @@
     <div id="gameover-overlay" class="overlay hidden" aria-hidden="true">
       <div class="panel">
         <h2 id="gameover-title" class="panel-title">LEVEL 1 COMPLETE</h2>
-        <p class="final-score-label">Final Score: <span id="final-score">0</span></p>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="summary-label">FINAL SCORE</span>
+            <span id="final-score" class="summary-value">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">VAULT LEVEL</span>
+            <span id="final-level" class="summary-value">1 / 5</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">TIME</span>
+            <span id="final-time" class="summary-value">0.0s</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">TEMP</span>
+            <span id="final-temp" class="summary-value">-20°C</span>
+          </div>
+        </div>
         <div class="menu-actions">
           <button id="btn-next-level" class="btn btn-primary hidden" type="button">Next Level</button>
           <button id="btn-restart" class="btn btn-primary" type="button">Play Again</button>
