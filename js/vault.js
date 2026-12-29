@@ -11,23 +11,37 @@ export class VaultEnvironment {
     this.time = 0;
     this._initialized = false;
     this.receiverStates = {};
+    this.heatBarriers = [];
     this.resetReceivers();
   }
 
   /**
-   * Sets the active vault level (1 = Tutorial, 2 = Advanced).
+   * Sets the active vault level (1 = Tutorial, 2 = Advanced, 3 = Thermal Vault).
    * @param {number} level
    */
   setLevel(level) {
     this.level = level;
     this.resetReceivers();
+    this.heatBarriers =
+      level === 3
+        ? [
+            { id: 'HB-1', rx: 0.45, ry: 0.25, w: 24, h: 0.26, heat: 0, melted: false },
+            { id: 'HB-2', rx: 0.62, ry: 0.52, w: 24, h: 0.26, heat: 0, melted: false },
+          ]
+        : [];
   }
 
   /**
    * Resets all solar receiver activation states for the current level.
    */
   resetReceivers() {
-    if (this.level === 2) {
+    if (this.level === 3) {
+      this.receiverStates = {
+        'SR-01': { charge: 0, activated: false },
+        'SR-02': { charge: 0, activated: false },
+        'SR-03': { charge: 0, activated: false },
+      };
+    } else if (this.level === 2) {
       this.receiverStates = {
         'SR-01': { charge: 0, activated: false },
         'SR-02': { charge: 0, activated: false },
@@ -130,7 +144,9 @@ export class VaultEnvironment {
     this._drawBackground(ctx, width, height);
     this._drawFrostFractures(ctx, width, height);
     this._drawIndustrialStructures(ctx, width, height);
+    this._drawFrozenMachinery(ctx, width, height);
     this._drawFrozenWalls(ctx, width, height);
+    this._drawHeatBarriers(ctx, width, height);
     this._drawRelayReflectors(ctx, width, height);
     this._drawSolarReceivers(ctx, width, height);
     this._drawCryoAtmosphere(ctx, width, height);
@@ -217,18 +233,106 @@ export class VaultEnvironment {
    */
   getCollisionBounds(width, height) {
     const wallThickness = Math.max(22, Math.min(width, height) * 0.035);
-    const baffles =
-      this.level === 2
-        ? [
-            { x: width * 0.28, y: height * 0.18, w: 22, h: height * 0.28 },
-            { x: width * 0.48, y: height * 0.52, w: 22, h: height * 0.3 },
-            { x: width * 0.68, y: height * 0.22, w: 22, h: height * 0.32 },
-          ]
-        : [
-            { x: width * 0.34, y: height * 0.28, w: 22, h: height * 0.28 },
-            { x: width * 0.64, y: height * 0.44, w: 22, h: height * 0.28 },
-          ];
+    let baffles;
+    if (this.level === 3) {
+      baffles = [
+        { x: width * 0.28, y: height * 0.45, w: 22, h: height * 0.3 },
+      ];
+      for (const hb of this.heatBarriers) {
+        if (!hb.melted) {
+          baffles.push({ x: width * hb.rx, y: height * hb.ry, w: hb.w, h: height * hb.h });
+        }
+      }
+    } else if (this.level === 2) {
+      baffles = [
+        { x: width * 0.28, y: height * 0.18, w: 22, h: height * 0.28 },
+        { x: width * 0.48, y: height * 0.52, w: 22, h: height * 0.3 },
+        { x: width * 0.68, y: height * 0.22, w: 22, h: height * 0.32 },
+      ];
+    } else {
+      baffles = [
+        { x: width * 0.34, y: height * 0.28, w: 22, h: height * 0.28 },
+        { x: width * 0.64, y: height * 0.44, w: 22, h: height * 0.28 },
+      ];
+    }
     return { wallThickness, width, height, baffles };
+  }
+
+  /**
+   * Updates heat-sensitive barriers when struck by the solar beam.
+   * @param {number} dt
+   * @param {Array<{x2:number, y2:number}>} beamSegments
+   * @param {number} width
+   * @param {number} height
+   */
+  updateThermalElements(dt, beamSegments, width, height) {
+    for (const hb of this.heatBarriers) {
+      if (hb.melted) continue;
+      const bx = width * hb.rx;
+      const by = height * hb.ry;
+      const bh = height * hb.h;
+      const hit = beamSegments.some(
+        (s) => s.x2 >= bx - 6 && s.x2 <= bx + hb.w + 6 && s.y2 >= by - 6 && s.y2 <= by + bh + 6
+      );
+      if (hit) {
+        hb.heat = Math.min(1, hb.heat + dt * 0.65);
+        if (hb.heat >= 1) hb.melted = true;
+      } else {
+        hb.heat = Math.max(0, hb.heat - dt * 0.15);
+      }
+    }
+  }
+
+  _drawFrozenMachinery(ctx, width, height) {
+    if (this.level !== 3) return;
+    const turbines = [
+      { x: width * 0.2, y: height * 0.22 },
+      { x: width * 0.76, y: height * 0.22 },
+    ];
+    ctx.save();
+    for (const t of turbines) {
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(this.time * 0.6);
+      ctx.strokeStyle = 'rgba(125, 226, 255, 0.35)';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(20, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Thermal indicator ring
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 24, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 160, 80, 0.4)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawHeatBarriers(ctx, width, height) {
+    if (this.heatBarriers.length === 0) return;
+    ctx.save();
+    for (const hb of this.heatBarriers) {
+      if (hb.melted) continue;
+      const x = width * hb.rx;
+      const y = height * hb.ry;
+      const h = height * hb.h;
+      const r = Math.floor(80 + hb.heat * 175);
+      const g = Math.floor(210 - hb.heat * 90);
+      const b = Math.floor(255 - hb.heat * 180);
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.55)`;
+      ctx.fillRect(x, y, hb.w, h);
+      ctx.strokeStyle = `rgb(${r}, ${g}, ${b})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, hb.w, h);
+    }
+    ctx.restore();
   }
 
   /**

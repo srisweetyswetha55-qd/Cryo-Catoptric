@@ -128,6 +128,7 @@ stateManager.registerState(GameState.PLAYING, {
     }
 
     solarBeam.update(dt, canvasManager.width, canvasManager.height, [...reflectors, ...relays], bounds, receivers);
+    vault.updateThermalElements(dt, solarBeam.segments, canvasManager.width, canvasManager.height);
     vault.updateReceivers(dt, solarBeam.hitReceivers);
 
     // Check spreading frost fracture hazard zones
@@ -155,8 +156,8 @@ stateManager.registerState(GameState.PLAYING, {
       stateManager.setState(GameState.GAME_OVER);
     } else if (activated >= total) {
       gameoverTitle.textContent =
-        data.level >= 2 ? 'ALL VAULTS CLEARED — VICTORY!' : `LEVEL ${data.level} COMPLETE`;
-      btnNextLevel.classList.toggle('hidden', data.level >= 2);
+        data.level >= 3 ? 'ALL VAULTS CLEARED — VICTORY!' : `LEVEL ${data.level} COMPLETE`;
+      btnNextLevel.classList.toggle('hidden', data.level >= 3);
       stateManager.setState(GameState.GAME_OVER);
     }
   },
@@ -209,7 +210,7 @@ stateManager.subscribe((nextState) => {
 // UI Button Bindings
 document.getElementById('btn-start').addEventListener('click', () => startNewRun(1));
 
-btnNextLevel.addEventListener('click', () => startNewRun(2));
+btnNextLevel.addEventListener('click', () => startNewRun(stateManager.data.level + 1));
 
 document.getElementById('btn-pause').addEventListener('click', () => {
   if (stateManager.currentState === GameState.PLAYING) {
