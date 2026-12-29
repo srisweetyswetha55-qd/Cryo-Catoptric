@@ -1,9 +1,11 @@
 import { CanvasManager } from './canvas.js';
 import { GameState, GameStateManager } from './state.js';
+import { VaultEnvironment } from './vault.js';
 
 const canvasEl = document.getElementById('game-canvas');
 const canvasManager = new CanvasManager(canvasEl);
 const stateManager = new GameStateManager();
+const vault = new VaultEnvironment();
 
 // UI Overlays
 const overlays = {
@@ -32,24 +34,28 @@ function updateHud(data) {
 
 // Register State Behaviors
 stateManager.registerState(GameState.MENU, {
+  update(dt) {
+    vault.update(dt, canvasManager.width, canvasManager.height);
+  },
   render(ctx, width, height) {
-    drawCryoGrid(ctx, width, height, performance.now() * 0.001);
+    vault.render(ctx, width, height);
   },
 });
 
 stateManager.registerState(GameState.PLAYING, {
   update(dt, data) {
     data.elapsedTime += dt;
+    vault.update(dt, canvasManager.width, canvasManager.height);
     updateHud(data);
   },
-  render(ctx, width, height, data) {
-    drawCryoGrid(ctx, width, height, data.elapsedTime);
+  render(ctx, width, height) {
+    vault.render(ctx, width, height);
   },
 });
 
 stateManager.registerState(GameState.PAUSED, {
-  render(ctx, width, height, data) {
-    drawCryoGrid(ctx, width, height, data.elapsedTime);
+  render(ctx, width, height) {
+    vault.render(ctx, width, height);
   },
 });
 
@@ -57,37 +63,10 @@ stateManager.registerState(GameState.GAME_OVER, {
   onEnter(data) {
     finalScore.textContent = String(Math.floor(data.score));
   },
-  render(ctx, width, height, data) {
-    drawCryoGrid(ctx, width, height, data.elapsedTime);
+  render(ctx, width, height) {
+    vault.render(ctx, width, height);
   },
 });
-
-/**
- * Placeholder background grid for Phase 1 foundation verification.
- */
-function drawCryoGrid(ctx, width, height, time) {
-  const spacing = 48;
-  const offset = (time * 12) % spacing;
-
-  ctx.save();
-  ctx.strokeStyle = 'rgba(92, 225, 230, 0.08)';
-  ctx.lineWidth = 1;
-
-  for (let x = offset; x < width; x += spacing) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-  }
-
-  for (let y = offset; y < height; y += spacing) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
 
 // State change listener
 stateManager.subscribe((nextState) => {
