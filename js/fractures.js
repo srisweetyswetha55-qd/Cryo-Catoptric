@@ -15,9 +15,15 @@ export class FrostFractureSystem {
    */
   setZones(descriptors) {
     this.time = 0;
-    this.zones = descriptors.map((d) => ({
+    this.zones = descriptors.map((d, i) => ({
       x: d.x,
       y: d.y,
+      baseX: d.x,
+      baseY: d.y,
+      rangeX: d.rangeX || 0,
+      rangeY: d.rangeY || 0,
+      speed: d.speed || 1.2,
+      phase: i * 1.4,
       minRadius: d.radius * 0.45,
       maxRadius: d.radius * 1.25,
       currentRadius: d.radius * 0.45,
@@ -49,6 +55,10 @@ export class FrostFractureSystem {
     for (const z of this.zones) {
       if (z.currentRadius < z.maxRadius) {
         z.currentRadius = Math.min(z.maxRadius, z.currentRadius + z.spreadRate * dt);
+      }
+      if (z.rangeX || z.rangeY) {
+        z.x = z.baseX + Math.sin(this.time * z.speed + z.phase) * z.rangeX;
+        z.y = z.baseY + Math.cos(this.time * z.speed + z.phase) * z.rangeY;
       }
     }
   }

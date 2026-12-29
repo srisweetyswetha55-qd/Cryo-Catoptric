@@ -513,6 +513,12 @@ export class VaultEnvironment {
    * Returns dangerous frost fracture hazard zones.
    */
   getFrostFractures(width, height) {
+    if (this.level === 4) {
+      return [
+        { x: width * 0.25, y: height * 0.65, radius: 38, rangeX: 55, rangeY: 25, speed: 1.4 },
+        { x: width * 0.64, y: height * 0.3, radius: 38, rangeX: 25, rangeY: 60, speed: 1.2 },
+      ];
+    }
     if (this.level !== 2) return [];
     return [
       { x: width * 0.36, y: height * 0.72, radius: 46 },
