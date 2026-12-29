@@ -15,6 +15,8 @@ const reflectors = [
 let activeReflectorIndex = 0;
 const solarBeam = new SolarBeamSystem();
 const fractureSystem = new FrostFractureSystem();
+let transitionTimer = 0;
+const TRANSITION_DURATION = 0.65;
 
 function selectReflector(index) {
   if (index < 0 || index >= reflectors.length) return;
@@ -81,6 +83,7 @@ function startNewRun(level = 1) {
   }
   selectReflector(0);
   fractureSystem.setZones(vault.getFrostFractures(canvasManager.width, canvasManager.height));
+  transitionTimer = TRANSITION_DURATION;
 
   btnNextLevel.classList.add('hidden');
   stateManager.setState(GameState.PLAYING);
@@ -151,7 +154,8 @@ stateManager.registerState(GameState.PLAYING, {
       btnNextLevel.classList.add('hidden');
       stateManager.setState(GameState.GAME_OVER);
     } else if (activated >= total) {
-      gameoverTitle.textContent = `LEVEL ${data.level} COMPLETE`;
+      gameoverTitle.textContent =
+        data.level >= 2 ? 'ALL VAULTS CLEARED — VICTORY!' : `LEVEL ${data.level} COMPLETE`;
       btnNextLevel.classList.toggle('hidden', data.level >= 2);
       stateManager.setState(GameState.GAME_OVER);
     }
@@ -162,6 +166,17 @@ stateManager.registerState(GameState.PLAYING, {
     solarBeam.render(ctx);
     for (const r of reflectors) {
       r.render(ctx);
+    }
+    if (transitionTimer > 0) {
+      const alpha = transitionTimer / TRANSITION_DURATION;
+      ctx.save();
+      ctx.fillStyle = `rgba(6, 18, 32, ${alpha})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = `rgba(168, 240, 255, ${alpha})`;
+      ctx.font = 'bold 28px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`ENTERING VAULT LEVEL ${stateManager.data.level}`, width / 2, height / 2);
+      ctx.restore();
     }
   },
 });
@@ -259,6 +274,9 @@ let lastTime = performance.now();
 function gameLoop(now) {
   const dt = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
+  if (transitionTimer > 0) {
+    transitionTimer = Math.max(0, transitionTimer - dt);
+  }
 
   stateManager.update(dt);
   canvasManager.clear();
