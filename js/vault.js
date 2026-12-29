@@ -284,10 +284,12 @@ export class VaultEnvironment {
     const wallThickness = Math.max(22, Math.min(width, height) * 0.035);
     let baffles;
     if (this.level === 5) {
-      // Interconnected chambers with optical apertures
+      // Interconnected chambers with optical apertures + moving cryo-bulkheads
+      const osc = Math.sin(this.time * 1.8) * height * 0.12;
       baffles = [
         { x: width * 0.32, y: height * 0.08, w: 22, h: height * 0.32 },
         { x: width * 0.32, y: height * 0.58, w: 22, h: height * 0.34 },
+        { x: width * 0.5, y: height * 0.38 + osc, w: 20, h: height * 0.22 },
         { x: width * 0.66, y: height * 0.12, w: 22, h: height * 0.28 },
         { x: width * 0.66, y: height * 0.62, w: 22, h: height * 0.3 },
       ];
@@ -501,10 +503,12 @@ export class VaultEnvironment {
       ];
     }
     if (this.level === 5) {
-      // Interconnected chambers with optical apertures
+      // Interconnected chambers with optical apertures + moving cryo-bulkheads
+      const osc = Math.sin(this.time * 1.8) * height * 0.12;
       baffles = [
         { x: width * 0.32, y: height * 0.08, w: 22, h: height * 0.32 },
         { x: width * 0.32, y: height * 0.58, w: 22, h: height * 0.34 },
+        { x: width * 0.5, y: height * 0.38 + osc, w: 20, h: height * 0.22 },
         { x: width * 0.66, y: height * 0.12, w: 22, h: height * 0.28 },
         { x: width * 0.66, y: height * 0.62, w: 22, h: height * 0.3 },
       ];
@@ -581,10 +585,12 @@ export class VaultEnvironment {
    */
   getFrostFractures(width, height) {
     if (this.level === 5) {
-      // Interconnected chambers with optical apertures
+      // Interconnected chambers with optical apertures + moving cryo-bulkheads
+      const osc = Math.sin(this.time * 1.8) * height * 0.12;
       baffles = [
         { x: width * 0.32, y: height * 0.08, w: 22, h: height * 0.32 },
         { x: width * 0.32, y: height * 0.58, w: 22, h: height * 0.34 },
+        { x: width * 0.5, y: height * 0.38 + osc, w: 20, h: height * 0.22 },
         { x: width * 0.66, y: height * 0.12, w: 22, h: height * 0.28 },
         { x: width * 0.66, y: height * 0.62, w: 22, h: height * 0.3 },
       ];
