@@ -55,7 +55,10 @@ function updateHud(data) {
   hudScore.textContent = String(Math.floor(data.score));
   hudLevel.textContent = String(data.level);
   const { activated, total } = vault.getActivationProgress();
-  if (data.level === 3) {
+  if (data.level === 4) {
+    const stage = activated < 2 ? 1 : 2;
+    hudObjective.textContent = `Stage ${stage}/2 • Receivers: ${activated}/${total}`;
+  } else if (data.level === 3) {
     const { melted, total: totalBarriers } = vault.getThermalProgress();
     hudObjective.textContent = `Melt: ${melted}/${totalBarriers} • Receivers: ${activated}/${total}`;
   } else {
