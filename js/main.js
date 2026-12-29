@@ -136,10 +136,16 @@ stateManager.registerState(GameState.PLAYING, {
     if (anyActivity) tempDelta += 8;
     tempDelta += bounces * 7; // Solar beam concentration heat
 
+    const overheatZones = vault.getOverheatZones(canvasManager.width, canvasManager.height);
     for (const r of reflectors) {
       if (fractureSystem.isOverlapping(r.x, r.y, r.radius)) {
         data.integrity = Math.max(0, (data.integrity ?? 100) - dt * 35);
         tempDelta -= 28; // Cryo-fracture rapid cooling
+      }
+      for (const oz of overheatZones) {
+        if (Math.hypot(r.x - oz.x, r.y - oz.y) < oz.radius + r.radius * 0.45) {
+          tempDelta += 32; // Overheating exhaust zone
+        }
       }
     }
     data.temperature = Math.max(-45, Math.min(110, (data.temperature ?? -20) + tempDelta * dt));

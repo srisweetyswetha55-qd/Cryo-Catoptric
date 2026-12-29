@@ -154,6 +154,7 @@ export class VaultEnvironment {
 
     this._drawBackground(ctx, width, height);
     this._drawFrostFractures(ctx, width, height);
+    this._drawOverheatZones(ctx, width, height);
     this._drawIndustrialStructures(ctx, width, height);
     this._drawFrozenMachinery(ctx, width, height);
     this._drawFrozenWalls(ctx, width, height);
@@ -379,6 +380,44 @@ export class VaultEnvironment {
       { x: width * 0.42, y: height * 0.24, angle: Math.PI * 0.72, radius: 34, arcSpan: Math.PI * 0.68 },
       { x: width * 0.6, y: height * 0.76, angle: -Math.PI * 0.28, radius: 34, arcSpan: Math.PI * 0.68 },
     ];
+  }
+
+  /**
+   * Returns overheating thermal exhaust zones for Level 3.
+   */
+  getOverheatZones(width, height) {
+    if (this.level !== 3) return [];
+    return [
+      { x: width * 0.36, y: height * 0.68, radius: 44 },
+      { x: width * 0.72, y: height * 0.36, radius: 40 },
+    ];
+  }
+
+  _drawOverheatZones(ctx, width, height) {
+    const zones = this.getOverheatZones(width, height);
+    if (zones.length === 0) return;
+
+    const pulse = 0.7 + 0.3 * Math.sin(this.time * 4.5);
+    ctx.save();
+    for (const z of zones) {
+      const grad = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.radius);
+      grad.addColorStop(0, `rgba(255, 95, 45, ${0.42 * pulse})`);
+      grad.addColorStop(0.6, `rgba(255, 165, 60, ${0.22 * pulse})`);
+      grad.addColorStop(1, 'rgba(255, 95, 45, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius * 0.65, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 140, 60, ${0.5 * pulse})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
   }
 
   /**
