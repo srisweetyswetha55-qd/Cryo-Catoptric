@@ -73,12 +73,14 @@ export class ParabolicReflector {
    * Updates position, smooth tilt rotation, and resolves vault collisions.
    * @param {number} dt
    * @param {{ wallThickness: number, width: number, height: number, baffles: Array<{x:number,y:number,w:number,h:number}> }} bounds
+   * @param {boolean} canOperate - Whether energy is available for movement/rotation
+   * @returns {{ isMoving: boolean, isRotating: boolean }}
    */
-  update(dt, bounds) {
-    // 1. Movement input (only when selected)
+  update(dt, bounds, canOperate = true) {
+    // 1. Movement input (only when selected and energy is available)
     let ix = 0;
     let iy = 0;
-    if (this.isSelected) {
+    if (this.isSelected && canOperate) {
       if (this.keys.has('a') || this.keys.has('arrowleft')) ix -= 1;
       if (this.keys.has('d') || this.keys.has('arrowright')) ix += 1;
       if (this.keys.has('w') || this.keys.has('arrowup')) iy -= 1;
@@ -101,7 +103,8 @@ export class ParabolicReflector {
     this.y += this.vy * dt;
 
     // 2. Tilt / Rotation input (Shift for fine alignment)
-    if (this.isSelected) {
+    let isRotating = false;
+    if (this.isSelected && canOperate) {
       let rotInput = 0;
       if (this.keys.has('q') || this.keys.has('j')) rotInput -= 1;
       if (this.keys.has('e') || this.keys.has('l')) rotInput += 1;
@@ -110,17 +113,24 @@ export class ParabolicReflector {
       if (rotInput !== 0) {
         this.targetAngle = this.angle + rotInput * this.rotateSpeed * precision * dt;
         this.angle = this.targetAngle;
+        isRotating = true;
       } else if (this.mouseAimActive) {
         // Smooth shortest-angle interpolation toward mouse cursor
         let diff = this.targetAngle - this.angle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) > 0.02) isRotating = true;
         this.angle += diff * Math.min(1, dt * 10);
       }
     }
 
     // 3. Collision boundaries (outer walls + interior baffles)
     this._resolveCollisions(bounds);
+
+    return {
+      isMoving: Math.hypot(this.vx, this.vy) > 10,
+      isRotating,
+    };
   }
 
   _resolveCollisions(bounds) {

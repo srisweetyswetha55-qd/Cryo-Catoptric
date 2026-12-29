@@ -35,6 +35,8 @@ const overlays = {
 const hudScore = document.getElementById('hud-score');
 const hudLevel = document.getElementById('hud-level');
 const hudObjective = document.getElementById('hud-objective');
+const hudEnergy = document.getElementById('hud-energy');
+const hudTemp = document.getElementById('hud-temp');
 const finalScore = document.getElementById('final-score');
 const gameoverTitle = document.getElementById('gameover-title');
 const btnNextLevel = document.getElementById('btn-next-level');
@@ -52,12 +54,16 @@ function updateHud(data) {
   hudLevel.textContent = String(data.level);
   const { activated, total } = vault.getActivationProgress();
   hudObjective.textContent = `Activate Receivers: ${activated} / ${total}`;
+  hudEnergy.textContent = `${Math.round(data.energy ?? 100)}%`;
+  hudTemp.textContent = `${Math.round(data.temperature ?? -20)}°C`;
 }
 
 function startNewRun(level = 1) {
   stateManager.resetSession();
   stateManager.data.level = level;
   stateManager.data.integrity = 100;
+  stateManager.data.energy = 100;
+  stateManager.data.temperature = -20;
   vault.setLevel(level);
 
   // Configure reflectors for the level
@@ -99,9 +105,25 @@ stateManager.registerState(GameState.PLAYING, {
 
     vault.update(dt, canvasManager.width, canvasManager.height);
     fractureSystem.update(dt);
+
+    const canOperate = (data.energy ?? 100) > 0.5;
+    let anyActivity = false;
     for (const r of reflectors) {
-      r.update(dt, bounds);
+      const activity = r.update(dt, bounds, canOperate);
+      if (activity.isMoving || activity.isRotating) {
+        anyActivity = true;
+      }
     }
+
+    // Power consumption & cryo-capacitor recharge
+    if (anyActivity) {
+      data.energy = Math.max(0, (data.energy ?? 100) - dt * 12);
+      data.temperature = Math.min(110, (data.temperature ?? -20) + dt * 10);
+    } else {
+      data.energy = Math.min(100, (data.energy ?? 100) + dt * 8);
+      data.temperature = Math.max(-40, (data.temperature ?? -20) - dt * 14);
+    }
+
     solarBeam.update(dt, canvasManager.width, canvasManager.height, [...reflectors, ...relays], bounds, receivers);
     vault.updateReceivers(dt, solarBeam.hitReceivers);
 
@@ -114,6 +136,7 @@ stateManager.registerState(GameState.PLAYING, {
 
     if (solarBeam.hitReceivers.size > 0) {
       data.score += dt * 100 * solarBeam.hitReceivers.size;
+      data.energy = Math.min(100, (data.energy ?? 100) + dt * 10);
     }
 
     const { activated, total } = vault.getActivationProgress();
@@ -121,6 +144,10 @@ stateManager.registerState(GameState.PLAYING, {
 
     if ((data.integrity ?? 100) <= 0) {
       gameoverTitle.textContent = 'CRYO FRACTURE FAILURE';
+      btnNextLevel.classList.add('hidden');
+      stateManager.setState(GameState.GAME_OVER);
+    } else if ((data.temperature ?? -20) >= 100) {
+      gameoverTitle.textContent = 'THERMAL OVERLOAD';
       btnNextLevel.classList.add('hidden');
       stateManager.setState(GameState.GAME_OVER);
     } else if (activated >= total) {
