@@ -55,7 +55,12 @@ function updateHud(data) {
   hudScore.textContent = String(Math.floor(data.score));
   hudLevel.textContent = String(data.level);
   const { activated, total } = vault.getActivationProgress();
-  hudObjective.textContent = `Activate Receivers: ${activated} / ${total}`;
+  if (data.level === 3) {
+    const { melted, total: totalBarriers } = vault.getThermalProgress();
+    hudObjective.textContent = `Melt: ${melted}/${totalBarriers} • Receivers: ${activated}/${total}`;
+  } else {
+    hudObjective.textContent = `Activate Receivers: ${activated} / ${total}`;
+  }
   hudEnergy.textContent = `${Math.round(data.energy ?? 100)}%`;
   hudTemp.textContent = `${Math.round(data.temperature ?? -20)}°C`;
 }
@@ -156,6 +161,8 @@ stateManager.registerState(GameState.PLAYING, {
     }
 
     const { activated, total } = vault.getActivationProgress();
+    const { melted } = vault.getThermalProgress();
+    const level3Complete = data.level !== 3 || (activated >= total && melted >= 1);
     updateHud(data);
 
     if ((data.integrity ?? 100) <= 0) {
@@ -166,7 +173,7 @@ stateManager.registerState(GameState.PLAYING, {
       gameoverTitle.textContent = 'THERMAL OVERLOAD';
       btnNextLevel.classList.add('hidden');
       stateManager.setState(GameState.GAME_OVER);
-    } else if (activated >= total) {
+    } else if (activated >= total && level3Complete) {
       gameoverTitle.textContent =
         data.level >= 3 ? 'ALL VAULTS CLEARED — VICTORY!' : `LEVEL ${data.level} COMPLETE`;
       btnNextLevel.classList.toggle('hidden', data.level >= 3);

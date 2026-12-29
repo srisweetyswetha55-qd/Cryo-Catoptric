@@ -96,6 +96,14 @@ export class VaultEnvironment {
   }
 
   /**
+   * Returns count of melted heat-sensitive barriers.
+   */
+  getThermalProgress() {
+    const melted = this.heatBarriers.filter((b) => b.melted).length;
+    return { melted, total: this.heatBarriers.length };
+  }
+
+  /**
    * Initializes cryogenic dust/frost particles within the given bounds.
    * @param {number} width
    * @param {number} height
