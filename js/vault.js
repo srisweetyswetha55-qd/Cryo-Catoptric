@@ -73,6 +73,17 @@ export class VaultEnvironment {
         state.charge = Math.max(0, state.charge - dt * 0.25);
       }
     }
+
+    // Heat-transfer pathway: distribute concentrated heat from activated receivers to adjacent ones
+    const labels = Object.keys(this.receiverStates);
+    for (let i = 0; i < labels.length - 1; i++) {
+      const src = this.receiverStates[labels[i]];
+      const dst = this.receiverStates[labels[i + 1]];
+      if (src.activated && !dst.activated) {
+        dst.charge = Math.min(1, dst.charge + dt * 0.28);
+        if (dst.charge >= 1) dst.activated = true;
+      }
+    }
   }
 
   /**
@@ -147,6 +158,7 @@ export class VaultEnvironment {
     this._drawFrozenMachinery(ctx, width, height);
     this._drawFrozenWalls(ctx, width, height);
     this._drawHeatBarriers(ctx, width, height);
+    this._drawHeatPathways(ctx, width, height);
     this._drawRelayReflectors(ctx, width, height);
     this._drawSolarReceivers(ctx, width, height);
     this._drawCryoAtmosphere(ctx, width, height);
@@ -310,6 +322,29 @@ export class VaultEnvironment {
       ctx.arc(t.x, t.y, 24, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(255, 160, 80, 0.4)';
       ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawHeatPathways(ctx, width, height) {
+    const receivers = this.getSolarReceivers(width, height);
+    if (receivers.length < 2) return;
+
+    ctx.save();
+    for (let i = 0; i < receivers.length - 1; i++) {
+      const a = receivers[i];
+      const b = receivers[i + 1];
+      const srcState = this.receiverStates[a.label];
+      const active = srcState && srcState.activated;
+
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineWidth = active ? 5 : 3;
+      ctx.strokeStyle = active
+        ? 'rgba(255, 195, 75, 0.75)'
+        : 'rgba(92, 225, 230, 0.2)';
       ctx.stroke();
     }
     ctx.restore();
