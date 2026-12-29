@@ -79,7 +79,13 @@ function startNewRun(level = 1) {
   // Configure reflectors for the level
   reflectors.forEach((r) => r.destroy());
   reflectors.length = 0;
-  if (level >= 2) {
+  if (level === 5) {
+    reflectors.push(
+      new ParabolicReflector(canvasManager.width * 0.14, canvasManager.height * 0.35, 'R-1'),
+      new ParabolicReflector(canvasManager.width * 0.48, canvasManager.height * 0.22, 'R-2'),
+      new ParabolicReflector(canvasManager.width * 0.52, canvasManager.height * 0.75, 'R-3')
+    );
+  } else if (level >= 2) {
     reflectors.push(
       new ParabolicReflector(canvasManager.width * 0.16, canvasManager.height * 0.35, 'R-1'),
       new ParabolicReflector(canvasManager.width * 0.52, canvasManager.height * 0.22, 'R-2')
@@ -178,8 +184,8 @@ stateManager.registerState(GameState.PLAYING, {
       stateManager.setState(GameState.GAME_OVER);
     } else if (activated >= total && level3Complete) {
       gameoverTitle.textContent =
-        data.level >= 4 ? 'ALL VAULTS CLEARED — VICTORY!' : `LEVEL ${data.level} COMPLETE`;
-      btnNextLevel.classList.toggle('hidden', data.level >= 4);
+        data.level >= 5 ? 'ALL VAULTS CLEARED — VICTORY!' : `LEVEL ${data.level} COMPLETE`;
+      btnNextLevel.classList.toggle('hidden', data.level >= 5);
       stateManager.setState(GameState.GAME_OVER);
     }
   },
@@ -269,7 +275,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'Tab' && stateManager.currentState === GameState.PLAYING) {
     e.preventDefault();
     selectReflector((activeReflectorIndex + 1) % reflectors.length);
-  } else if ((e.key === '1' || e.key === '2') && stateManager.currentState === GameState.PLAYING) {
+  } else if ((e.key === '1' || e.key === '2' || e.key === '3') && stateManager.currentState === GameState.PLAYING) {
     selectReflector(Number(e.key) - 1);
   } else if (e.key === ' ' || e.key === 'Enter') {
     if (stateManager.currentState === GameState.MENU) {

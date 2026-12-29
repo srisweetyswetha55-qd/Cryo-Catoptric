@@ -23,14 +23,14 @@ export class VaultEnvironment {
     this.level = level;
     this.resetReceivers();
     this.heatBarriers =
-      level === 3
+      level === 3 || level === 5
         ? [
             { id: 'HB-1', rx: 0.45, ry: 0.25, w: 24, h: 0.26, heat: 0, melted: false },
             { id: 'HB-2', rx: 0.62, ry: 0.52, w: 24, h: 0.26, heat: 0, melted: false },
           ]
         : [];
     this.colorBarriers =
-      level === 4
+      level === 4 || level === 5
         ? [
             { id: 'CB-1', phaseOffset: 0, rx: 0.4, ry: 0.18, w: 20, h: 0.22 },
             { id: 'CB-2', phaseOffset: 3.5, rx: 0.58, ry: 0.42, w: 20, h: 0.22 },
@@ -43,7 +43,14 @@ export class VaultEnvironment {
    * Resets all solar receiver activation states for the current level.
    */
   resetReceivers() {
-    if (this.level >= 3) {
+    if (this.level === 5) {
+      this.receiverStates = {
+        'SR-01': { charge: 0, activated: false },
+        'SR-02': { charge: 0, activated: false },
+        'SR-03': { charge: 0, activated: false },
+        'SR-04': { charge: 0, activated: false },
+      };
+    } else if (this.level >= 3) {
       this.receiverStates = {
         'SR-01': { charge: 0, activated: false },
         'SR-02': { charge: 0, activated: false },
@@ -273,7 +280,25 @@ export class VaultEnvironment {
   getCollisionBounds(width, height) {
     const wallThickness = Math.max(22, Math.min(width, height) * 0.035);
     let baffles;
-    if (this.level === 4) {
+    if (this.level === 5) {
+      // Interconnected chambers with optical apertures
+      baffles = [
+        { x: width * 0.32, y: height * 0.08, w: 22, h: height * 0.32 },
+        { x: width * 0.32, y: height * 0.58, w: 22, h: height * 0.34 },
+        { x: width * 0.66, y: height * 0.12, w: 22, h: height * 0.28 },
+        { x: width * 0.66, y: height * 0.62, w: 22, h: height * 0.3 },
+      ];
+      for (const hb of this.heatBarriers) {
+        if (!hb.melted) {
+          baffles.push({ x: width * hb.rx, y: height * hb.ry, w: hb.w, h: height * hb.h });
+        }
+      }
+      for (const cb of this.colorBarriers || []) {
+        if (this._getBarrierPhase(cb).name !== 'CYAN') {
+          baffles.push({ x: width * cb.rx, y: height * cb.ry, w: cb.w, h: height * cb.h });
+        }
+      }
+    } else if (this.level === 4) {
       const osc1 = Math.sin(this.time * 1.6) * height * 0.14;
       const osc2 = Math.cos(this.time * 1.3) * height * 0.14;
       baffles = [
@@ -336,11 +361,19 @@ export class VaultEnvironment {
   }
 
   _drawFrozenMachinery(ctx, width, height) {
-    if (this.level !== 3) return;
-    const turbines = [
-      { x: width * 0.2, y: height * 0.22 },
-      { x: width * 0.76, y: height * 0.22 },
-    ];
+    if (this.level !== 3 && this.level !== 5) return;
+    const turbines =
+      this.level === 5
+        ? [
+            { x: width * 0.18, y: height * 0.2 },
+            { x: width * 0.5, y: height * 0.5 },
+            { x: width * 0.78, y: height * 0.2 },
+            { x: width * 0.78, y: height * 0.8 },
+          ]
+        : [
+            { x: width * 0.2, y: height * 0.22 },
+            { x: width * 0.76, y: height * 0.22 },
+          ];
     ctx.save();
     for (const t of turbines) {
       ctx.save();
@@ -457,7 +490,25 @@ export class VaultEnvironment {
    * Returns stationary relay reflectors for advanced levels.
    */
   getRelayReflectors(width, height) {
-    if (this.level === 4) {
+    if (this.level === 5) {
+      // Interconnected chambers with optical apertures
+      baffles = [
+        { x: width * 0.32, y: height * 0.08, w: 22, h: height * 0.32 },
+        { x: width * 0.32, y: height * 0.58, w: 22, h: height * 0.34 },
+        { x: width * 0.66, y: height * 0.12, w: 22, h: height * 0.28 },
+        { x: width * 0.66, y: height * 0.62, w: 22, h: height * 0.3 },
+      ];
+      for (const hb of this.heatBarriers) {
+        if (!hb.melted) {
+          baffles.push({ x: width * hb.rx, y: height * hb.ry, w: hb.w, h: height * hb.h });
+        }
+      }
+      for (const cb of this.colorBarriers || []) {
+        if (this._getBarrierPhase(cb).name !== 'CYAN') {
+          baffles.push({ x: width * cb.rx, y: height * cb.ry, w: cb.w, h: height * cb.h });
+        }
+      }
+    } else if (this.level === 4) {
       return [
         { x: width * 0.36, y: height * 0.16, angle: Math.PI * 0.68, radius: 32, arcSpan: Math.PI * 0.68 },
         { x: width * 0.56, y: height * 0.82, angle: -Math.PI * 0.32, radius: 32, arcSpan: Math.PI * 0.68 },
@@ -513,7 +564,25 @@ export class VaultEnvironment {
    * Returns dangerous frost fracture hazard zones.
    */
   getFrostFractures(width, height) {
-    if (this.level === 4) {
+    if (this.level === 5) {
+      // Interconnected chambers with optical apertures
+      baffles = [
+        { x: width * 0.32, y: height * 0.08, w: 22, h: height * 0.32 },
+        { x: width * 0.32, y: height * 0.58, w: 22, h: height * 0.34 },
+        { x: width * 0.66, y: height * 0.12, w: 22, h: height * 0.28 },
+        { x: width * 0.66, y: height * 0.62, w: 22, h: height * 0.3 },
+      ];
+      for (const hb of this.heatBarriers) {
+        if (!hb.melted) {
+          baffles.push({ x: width * hb.rx, y: height * hb.ry, w: hb.w, h: height * hb.h });
+        }
+      }
+      for (const cb of this.colorBarriers || []) {
+        if (this._getBarrierPhase(cb).name !== 'CYAN') {
+          baffles.push({ x: width * cb.rx, y: height * cb.ry, w: cb.w, h: height * cb.h });
+        }
+      }
+    } else if (this.level === 4) {
       return [
         { x: width * 0.25, y: height * 0.65, radius: 38, rangeX: 55, rangeY: 25, speed: 1.4 },
         { x: width * 0.64, y: height * 0.3, radius: 38, rangeX: 25, rangeY: 60, speed: 1.2 },
@@ -644,6 +713,14 @@ export class VaultEnvironment {
    * @param {number} height
    */
   getSolarReceivers(width, height) {
+    if (this.level === 5) {
+      return [
+        { x: width * 0.88, y: height * 0.18, radius: 22, label: 'SR-01' },
+        { x: width * 0.88, y: height * 0.39, radius: 22, label: 'SR-02' },
+        { x: width * 0.88, y: height * 0.61, radius: 22, label: 'SR-03' },
+        { x: width * 0.88, y: height * 0.82, radius: 22, label: 'SR-04' },
+      ];
+    }
     if (this.level >= 2) {
       return [
         { x: width * 0.86, y: height * 0.22, radius: 24, label: 'SR-01' },
