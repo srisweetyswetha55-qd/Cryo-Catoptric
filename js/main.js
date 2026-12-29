@@ -121,22 +121,28 @@ stateManager.registerState(GameState.PLAYING, {
     // Power consumption & cryo-capacitor recharge
     if (anyActivity) {
       data.energy = Math.max(0, (data.energy ?? 100) - dt * 12);
-      data.temperature = Math.min(110, (data.temperature ?? -20) + dt * 10);
     } else {
       data.energy = Math.min(100, (data.energy ?? 100) + dt * 8);
-      data.temperature = Math.max(-40, (data.temperature ?? -20) - dt * 14);
     }
 
     solarBeam.update(dt, canvasManager.width, canvasManager.height, [...reflectors, ...relays], bounds, receivers);
     vault.updateThermalElements(dt, solarBeam.segments, canvasManager.width, canvasManager.height);
     vault.updateReceivers(dt, solarBeam.hitReceivers);
 
-    // Check spreading frost fracture hazard zones
+    // Dynamic temperature control: beam concentration, reflector positioning, & environment
+    const bounces = Math.max(0, solarBeam.segments.length - 1);
+    const ambientTemp = data.level === 3 ? -25 : -40;
+    let tempDelta = (ambientTemp - (data.temperature ?? -20)) * 0.18; // Environmental cooling
+    if (anyActivity) tempDelta += 8;
+    tempDelta += bounces * 7; // Solar beam concentration heat
+
     for (const r of reflectors) {
       if (fractureSystem.isOverlapping(r.x, r.y, r.radius)) {
         data.integrity = Math.max(0, (data.integrity ?? 100) - dt * 35);
+        tempDelta -= 28; // Cryo-fracture rapid cooling
       }
     }
+    data.temperature = Math.max(-45, Math.min(110, (data.temperature ?? -20) + tempDelta * dt));
 
     if (solarBeam.hitReceivers.size > 0) {
       data.score += dt * 100 * solarBeam.hitReceivers.size;
