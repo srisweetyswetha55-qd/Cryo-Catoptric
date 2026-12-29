@@ -3,7 +3,7 @@
  * @readonly
  * @enum {string}
  */
-export const GameState = Object.freeze({
+const GameState = Object.freeze({
   MENU: 'MENU',
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
@@ -13,7 +13,7 @@ export const GameState = Object.freeze({
 /**
  * Coordinates game state transitions, lifecycle hooks, and shared session data.
  */
-export class GameStateManager {
+class GameStateManager {
   constructor() {
     this.currentState = GameState.MENU;
     this.previousState = null;

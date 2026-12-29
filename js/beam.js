@@ -3,7 +3,7 @@
  * Emits a solar beam, reflects off the parabolic mirror,
  * terminates on walls/baffles, and energizes solar receivers.
  */
-export class SolarBeamSystem {
+class SolarBeamSystem {
   constructor() {
     this.maxBounces = 7;
     this.maxDistance = 3000;

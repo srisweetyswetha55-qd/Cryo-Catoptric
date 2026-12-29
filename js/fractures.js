@@ -3,7 +3,7 @@
  * Fractures spread across designated hazard areas over time,
  * rendering branching crystalline cracks and pulsing cryo-hazard zones.
  */
-export class FrostFractureSystem {
+class FrostFractureSystem {
   constructor() {
     this.zones = [];
     this.time = 0;

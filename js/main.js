@@ -1,10 +1,3 @@
-import { CanvasManager } from './canvas.js';
-import { GameState, GameStateManager } from './state.js';
-import { VaultEnvironment } from './vault.js';
-import { ParabolicReflector } from './reflector.js';
-import { SolarBeamSystem } from './beam.js';
-import { FrostFractureSystem } from './fractures.js';
-
 const canvasEl = document.getElementById('game-canvas');
 const canvasManager = new CanvasManager(canvasEl);
 const stateManager = new GameStateManager();

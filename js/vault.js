@@ -3,7 +3,7 @@
  * Renders frozen walls, industrial structures, solar receivers,
  * and atmospheric cryogenic background effects.
  */
-export class VaultEnvironment {
+class VaultEnvironment {
   constructor() {
     this.level = 1;
     this.particles = [];

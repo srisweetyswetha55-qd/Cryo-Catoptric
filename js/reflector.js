@@ -2,7 +2,7 @@
  * Tilt-based Parabolic Reflector with keyboard & mouse controls,
  * smooth rotation, and vault collision boundaries.
  */
-export class ParabolicReflector {
+class ParabolicReflector {
   /**
    * @param {number} x
    * @param {number} y

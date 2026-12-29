@@ -1,7 +1,7 @@
 /**
  * Manages a responsive, high-DPI HTML5 Canvas.
  */
-export class CanvasManager {
+class CanvasManager {
   /**
    * @param {HTMLCanvasElement} canvas
    */
