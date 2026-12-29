@@ -5,7 +5,7 @@
  */
 export class SolarBeamSystem {
   constructor() {
-    this.maxBounces = 4;
+    this.maxBounces = 7;
     this.maxDistance = 3000;
     this.segments = [];
     this.hitReceivers = new Set();

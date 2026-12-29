@@ -83,10 +83,13 @@ export class VaultEnvironment {
       const state = this.receiverStates[label];
       if (state.activated) continue;
 
-      // In Level 4, receiver only charges when its linked barrier is in CYAN phase
+      // In Level 4, receiver only charges when its linked barrier is in CYAN phase.
+      // In Level 5, receivers must be activated sequentially (SR-01 -> SR-02 -> SR-03 -> SR-04).
       let canCharge = true;
       if (this.level === 4 && this.colorBarriers[i]) {
         canCharge = this._getBarrierPhase(this.colorBarriers[i]).name === 'CYAN';
+      } else if (this.level === 5 && i > 0) {
+        canCharge = this.receiverStates[labels[i - 1]].activated;
       }
 
       if (hitReceivers.has(label) && canCharge) {
@@ -490,6 +493,13 @@ export class VaultEnvironment {
    * Returns stationary relay reflectors for advanced levels.
    */
   getRelayReflectors(width, height) {
+    if (this.level === 5) {
+      return [
+        { x: width * 0.28, y: height * 0.45, angle: Math.PI * 0.15, radius: 32, arcSpan: Math.PI * 0.68 },
+        { x: width * 0.56, y: height * 0.18, angle: Math.PI * 0.72, radius: 32, arcSpan: Math.PI * 0.68 },
+        { x: width * 0.72, y: height * 0.48, angle: -Math.PI * 0.18, radius: 32, arcSpan: Math.PI * 0.68 },
+      ];
+    }
     if (this.level === 5) {
       // Interconnected chambers with optical apertures
       baffles = [
