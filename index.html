@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cryo Catoptric</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas" aria-label="Cryo Catoptric Game Canvas"></canvas>
+
+    <!-- HUD Overlay (visible during PLAYING) -->
+    <div id="hud-overlay" class="overlay hidden" aria-hidden="true">
+      <div class="hud-top">
+        <div class="hud-stat">
+          <span class="hud-label">SCORE</span>
+          <span id="hud-score" class="hud-value">0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">LEVEL</span>
+          <span id="hud-level" class="hud-value">1</span>
+        </div>
+        <button id="btn-pause" class="btn btn-icon" type="button" title="Pause (Esc / P)">
+          &#10074;&#10074;
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Menu Overlay -->
+    <div id="menu-overlay" class="overlay">
+      <div class="panel">
+        <h1 class="game-title">CRYO CATOPTRIC</h1>
+        <p class="game-subtitle">Reflect. Freeze. Shatter.</p>
+        <div class="menu-actions">
+          <button id="btn-start" class="btn btn-primary" type="button">Start Game</button>
+        </div>
+        <p class="controls-hint">Press <kbd>Space</kbd> or <kbd>Enter</kbd> to start &bull; <kbd>Esc</kbd> to pause</p>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay hidden" aria-hidden="true">
+      <div class="panel">
+        <h2 class="panel-title">PAUSED</h2>
+        <div class="menu-actions">
+          <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+          <button id="btn-restart-pause" class="btn btn-secondary" type="button">Restart</button>
+          <button id="btn-quit" class="btn btn-ghost" type="button">Main Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-overlay" class="overlay hidden" aria-hidden="true">
+      <div class="panel">
+        <h2 class="panel-title">GAME OVER</h2>
+        <p class="final-score-label">Final Score: <span id="final-score">0</span></p>
+        <div class="menu-actions">
+          <button id="btn-restart" class="btn btn-primary" type="button">Play Again</button>
+          <button id="btn-menu" class="btn btn-secondary" type="button">Main Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
