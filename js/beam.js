@@ -21,10 +21,11 @@ export class SolarBeamSystem {
    * @param {{ wallThickness: number, width: number, height: number, baffles: Array<{x:number,y:number,w:number,h:number}> }} bounds
    * @param {Array<{x:number,y:number,radius:number,label:string}>} receivers
    */
-  update(dt, width, height, reflector, bounds, receivers) {
+  update(dt, width, height, reflectors, bounds, receivers) {
     this.time += dt;
     this.segments = [];
     this.hitReceivers.clear();
+    const reflectorList = Array.isArray(reflectors) ? reflectors : [reflectors];
 
     // Solar aperture emitter on the left wall
     let ox = bounds.wallThickness + 2;
@@ -69,12 +70,14 @@ export class SolarBeamSystem {
         }
       }
 
-      // 4. Check parabolic reflector mirror
-      const mHit = this._raycastReflector(ox, oy, dx, dy, reflector);
-      if (mHit && mHit.t < closestT) {
-        closestT = mHit.t;
-        hitType = 'mirror';
-        hitNormal = mHit.normal;
+      // 4. Check parabolic reflector mirrors (player + relays)
+      for (const refl of reflectorList) {
+        const mHit = this._raycastReflector(ox, oy, dx, dy, refl);
+        if (mHit && mHit.t < closestT) {
+          closestT = mHit.t;
+          hitType = 'mirror';
+          hitNormal = mHit.normal;
+        }
       }
 
       const ex = ox + dx * closestT;

@@ -27,6 +27,7 @@ const hudLevel = document.getElementById('hud-level');
 const hudObjective = document.getElementById('hud-objective');
 const finalScore = document.getElementById('final-score');
 const gameoverTitle = document.getElementById('gameover-title');
+const btnNextLevel = document.getElementById('btn-next-level');
 
 function syncOverlays(activeState) {
   for (const [state, el] of Object.entries(overlays)) {
@@ -43,10 +44,13 @@ function updateHud(data) {
   hudObjective.textContent = `Activate Receivers: ${activated} / ${total}`;
 }
 
-function startNewRun() {
+function startNewRun(level = 1) {
   stateManager.resetSession();
-  vault.resetReceivers();
+  stateManager.data.level = level;
+  stateManager.data.integrity = 100;
+  vault.setLevel(level);
   reflector.reset(canvasManager.width * 0.16, canvasManager.height * 0.5);
+  btnNextLevel.classList.add('hidden');
   stateManager.setState(GameState.PLAYING);
 }
 
@@ -65,11 +69,21 @@ stateManager.registerState(GameState.PLAYING, {
     data.elapsedTime += dt;
     const bounds = vault.getCollisionBounds(canvasManager.width, canvasManager.height);
     const receivers = vault.getSolarReceivers(canvasManager.width, canvasManager.height);
+    const relays = vault.getRelayReflectors(canvasManager.width, canvasManager.height);
+    const fractures = vault.getFrostFractures(canvasManager.width, canvasManager.height);
 
     vault.update(dt, canvasManager.width, canvasManager.height);
     reflector.update(dt, bounds);
-    solarBeam.update(dt, canvasManager.width, canvasManager.height, reflector, bounds, receivers);
+    solarBeam.update(dt, canvasManager.width, canvasManager.height, [reflector, ...relays], bounds, receivers);
     vault.updateReceivers(dt, solarBeam.hitReceivers);
+
+    // Check frost fracture hazard zones
+    for (const f of fractures) {
+      const dist = Math.hypot(reflector.x - f.x, reflector.y - f.y);
+      if (dist < f.radius + reflector.radius * 0.5) {
+        data.integrity = Math.max(0, (data.integrity ?? 100) - dt * 35);
+      }
+    }
 
     if (solarBeam.hitReceivers.size > 0) {
       data.score += dt * 100 * solarBeam.hitReceivers.size;
@@ -78,8 +92,13 @@ stateManager.registerState(GameState.PLAYING, {
     const { activated, total } = vault.getActivationProgress();
     updateHud(data);
 
-    if (activated >= total) {
-      gameoverTitle.textContent = 'LEVEL 1 COMPLETE';
+    if ((data.integrity ?? 100) <= 0) {
+      gameoverTitle.textContent = 'CRYO FRACTURE FAILURE';
+      btnNextLevel.classList.add('hidden');
+      stateManager.setState(GameState.GAME_OVER);
+    } else if (activated >= total) {
+      gameoverTitle.textContent = `LEVEL ${data.level} COMPLETE`;
+      btnNextLevel.classList.toggle('hidden', data.level >= 2);
       stateManager.setState(GameState.GAME_OVER);
     }
   },
@@ -113,7 +132,9 @@ stateManager.subscribe((nextState) => {
 });
 
 // UI Button Bindings
-document.getElementById('btn-start').addEventListener('click', startNewRun);
+document.getElementById('btn-start').addEventListener('click', () => startNewRun(1));
+
+btnNextLevel.addEventListener('click', () => startNewRun(2));
 
 document.getElementById('btn-pause').addEventListener('click', () => {
   if (stateManager.currentState === GameState.PLAYING) {
@@ -127,13 +148,13 @@ document.getElementById('btn-resume').addEventListener('click', () => {
   }
 });
 
-document.getElementById('btn-restart-pause').addEventListener('click', startNewRun);
+document.getElementById('btn-restart-pause').addEventListener('click', () => startNewRun(stateManager.data.level));
 
 document.getElementById('btn-quit').addEventListener('click', () => {
   stateManager.setState(GameState.MENU);
 });
 
-document.getElementById('btn-restart').addEventListener('click', startNewRun);
+document.getElementById('btn-restart').addEventListener('click', () => startNewRun(stateManager.data.level));
 
 document.getElementById('btn-menu').addEventListener('click', () => {
   stateManager.setState(GameState.MENU);
@@ -150,7 +171,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === ' ' || e.key === 'Enter') {
     if (stateManager.currentState === GameState.MENU) {
       e.preventDefault();
-      startNewRun();
+      startNewRun(1);
     }
   }
 });

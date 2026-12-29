@@ -5,23 +5,39 @@
  */
 export class VaultEnvironment {
   constructor() {
+    this.level = 1;
     this.particles = [];
     this.particleCount = 55;
     this.time = 0;
     this._initialized = false;
-    this.receiverStates = {
-      'SR-01': { charge: 0, activated: false },
-      'SR-02': { charge: 0, activated: false },
-    };
+    this.receiverStates = {};
+    this.resetReceivers();
   }
 
   /**
-   * Resets all solar receiver activation states.
+   * Sets the active vault level (1 = Tutorial, 2 = Advanced).
+   * @param {number} level
+   */
+  setLevel(level) {
+    this.level = level;
+    this.resetReceivers();
+  }
+
+  /**
+   * Resets all solar receiver activation states for the current level.
    */
   resetReceivers() {
-    for (const key of Object.keys(this.receiverStates)) {
-      this.receiverStates[key].charge = 0;
-      this.receiverStates[key].activated = false;
+    if (this.level === 2) {
+      this.receiverStates = {
+        'SR-01': { charge: 0, activated: false },
+        'SR-02': { charge: 0, activated: false },
+        'SR-03': { charge: 0, activated: false },
+      };
+    } else {
+      this.receiverStates = {
+        'SR-01': { charge: 0, activated: false },
+        'SR-02': { charge: 0, activated: false },
+      };
     }
   }
 
@@ -112,8 +128,10 @@ export class VaultEnvironment {
     }
 
     this._drawBackground(ctx, width, height);
+    this._drawFrostFractures(ctx, width, height);
     this._drawIndustrialStructures(ctx, width, height);
     this._drawFrozenWalls(ctx, width, height);
+    this._drawRelayReflectors(ctx, width, height);
     this._drawSolarReceivers(ctx, width, height);
     this._drawCryoAtmosphere(ctx, width, height);
   }
@@ -199,11 +217,114 @@ export class VaultEnvironment {
    */
   getCollisionBounds(width, height) {
     const wallThickness = Math.max(22, Math.min(width, height) * 0.035);
-    const baffles = [
-      { x: width * 0.34, y: height * 0.28, w: 22, h: height * 0.28 },
-      { x: width * 0.64, y: height * 0.44, w: 22, h: height * 0.28 },
-    ];
+    const baffles =
+      this.level === 2
+        ? [
+            { x: width * 0.28, y: height * 0.18, w: 22, h: height * 0.28 },
+            { x: width * 0.48, y: height * 0.52, w: 22, h: height * 0.3 },
+            { x: width * 0.68, y: height * 0.22, w: 22, h: height * 0.32 },
+          ]
+        : [
+            { x: width * 0.34, y: height * 0.28, w: 22, h: height * 0.28 },
+            { x: width * 0.64, y: height * 0.44, w: 22, h: height * 0.28 },
+          ];
     return { wallThickness, width, height, baffles };
+  }
+
+  /**
+   * Returns stationary relay reflectors for advanced levels.
+   */
+  getRelayReflectors(width, height) {
+    if (this.level !== 2) return [];
+    return [
+      { x: width * 0.42, y: height * 0.24, angle: Math.PI * 0.72, radius: 34, arcSpan: Math.PI * 0.68 },
+      { x: width * 0.6, y: height * 0.76, angle: -Math.PI * 0.28, radius: 34, arcSpan: Math.PI * 0.68 },
+    ];
+  }
+
+  /**
+   * Returns dangerous frost fracture hazard zones.
+   */
+  getFrostFractures(width, height) {
+    if (this.level !== 2) return [];
+    return [
+      { x: width * 0.36, y: height * 0.72, radius: 46 },
+      { x: width * 0.58, y: height * 0.32, radius: 42 },
+      { x: width * 0.76, y: height * 0.56, radius: 44 },
+    ];
+  }
+
+  _drawFrostFractures(ctx, width, height) {
+    const fractures = this.getFrostFractures(width, height);
+    if (fractures.length === 0) return;
+
+    const pulse = 0.7 + 0.3 * Math.sin(this.time * 3.5);
+    ctx.save();
+    for (const f of fractures) {
+      const grad = ctx.createRadialGradient(f.x, f.y, 4, f.x, f.y, f.radius);
+      grad.addColorStop(0, `rgba(255, 90, 120, ${0.32 * pulse})`);
+      grad.addColorStop(0.6, `rgba(92, 225, 230, ${0.22 * pulse})`);
+      grad.addColorStop(1, 'rgba(92, 225, 230, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Jagged fracture lines
+      ctx.strokeStyle = `rgba(185, 245, 255, ${0.55 * pulse})`;
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(
+          f.x + Math.cos(a) * f.radius * 0.55,
+          f.y + Math.sin(a) * f.radius * 0.55
+        );
+        ctx.lineTo(
+          f.x + Math.cos(a + 0.18) * f.radius * 0.9,
+          f.y + Math.sin(a + 0.18) * f.radius * 0.9
+        );
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawRelayReflectors(ctx, width, height) {
+    const relays = this.getRelayReflectors(width, height);
+    if (relays.length === 0) return;
+
+    ctx.save();
+    for (const r of relays) {
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      ctx.rotate(r.angle);
+
+      const startA = -r.arcSpan / 2;
+      const endA = r.arcSpan / 2;
+
+      ctx.beginPath();
+      ctx.arc(0, 0, r.radius, startA, endA);
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#1b3b58';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, r.radius - 2, startA + 0.05, endA - 0.05);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#7de2ff';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#7de2ff';
+      ctx.fill();
+
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   _drawFrozenWalls(ctx, width, height) {
@@ -250,6 +371,13 @@ export class VaultEnvironment {
    * @param {number} height
    */
   getSolarReceivers(width, height) {
+    if (this.level === 2) {
+      return [
+        { x: width * 0.86, y: height * 0.22, radius: 24, label: 'SR-01' },
+        { x: width * 0.86, y: height * 0.5, radius: 24, label: 'SR-02' },
+        { x: width * 0.86, y: height * 0.78, radius: 24, label: 'SR-03' },
+      ];
+    }
     return [
       { x: width * 0.84, y: height * 0.26, radius: 24, label: 'SR-01' },
       { x: width * 0.84, y: height * 0.72, radius: 24, label: 'SR-02' },
