@@ -32,9 +32,9 @@ export class VaultEnvironment {
     this.colorBarriers =
       level === 4
         ? [
-            { id: 'CB-CYAN', color: '#5ce1e6', rx: 0.4, ry: 0.18, w: 20, h: 0.22 },
-            { id: 'CB-AMBER', color: '#ffb84d', rx: 0.58, ry: 0.42, w: 20, h: 0.22 },
-            { id: 'CB-VIOLET', color: '#b47aff', rx: 0.72, ry: 0.64, w: 20, h: 0.22 },
+            { id: 'CB-1', phaseOffset: 0, rx: 0.4, ry: 0.18, w: 20, h: 0.22 },
+            { id: 'CB-2', phaseOffset: 3.5, rx: 0.58, ry: 0.42, w: 20, h: 0.22 },
+            { id: 'CB-3', phaseOffset: 7.0, rx: 0.72, ry: 0.64, w: 20, h: 0.22 },
           ]
         : [];
   }
@@ -272,7 +272,10 @@ export class VaultEnvironment {
         { x: width * 0.5, y: height * 0.45 + osc2, w: 22, h: height * 0.22 },
       ];
       for (const cb of this.colorBarriers || []) {
-        baffles.push({ x: width * cb.rx, y: height * cb.ry, w: cb.w, h: height * cb.h });
+        const phase = this._getBarrierPhase(cb);
+        if (phase.name !== 'CYAN') {
+          baffles.push({ x: width * cb.rx, y: height * cb.ry, w: cb.w, h: height * cb.h });
+        }
       }
     } else if (this.level === 3) {
       baffles = [
@@ -378,18 +381,45 @@ export class VaultEnvironment {
     ctx.restore();
   }
 
+  _getBarrierPhase(cb) {
+    const cycleDuration = 10.5; // 3.5s Red, 3.5s Amber, 3.5s Cyan
+    const t = (this.time + cb.phaseOffset) % cycleDuration;
+    if (t < 3.5) {
+      return { name: 'RED', color: '#ff5268', alpha: 0.65, progress: t / 3.5 };
+    }
+    if (t < 7.0) {
+      return { name: 'AMBER', color: '#ffb84d', alpha: 0.55, progress: (t - 3.5) / 3.5 };
+    }
+    return { name: 'CYAN', color: '#5ce1e6', alpha: 0.18, progress: (t - 7.0) / 3.5 };
+  }
+
   _drawColorBarriers(ctx, width, height) {
     if (!this.colorBarriers || this.colorBarriers.length === 0) return;
     ctx.save();
     for (const cb of this.colorBarriers) {
+      const phase = this._getBarrierPhase(cb);
       const x = width * cb.rx;
       const y = height * cb.ry;
       const h = height * cb.h;
-      ctx.fillStyle = `${cb.color}33`;
+
+      ctx.globalAlpha = phase.alpha;
+      ctx.fillStyle = phase.color;
       ctx.fillRect(x, y, cb.w, h);
-      ctx.strokeStyle = cb.color;
+
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = phase.color;
       ctx.lineWidth = 2.5;
+      if (phase.name === 'CYAN') {
+        ctx.setLineDash([5, 5]);
+      }
       ctx.strokeRect(x, y, cb.w, h);
+      ctx.setLineDash([]);
+
+      // Synchronized phase indicator pip
+      ctx.fillStyle = phase.color;
+      ctx.beginPath();
+      ctx.arc(x + cb.w / 2, y - 10, 4, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
