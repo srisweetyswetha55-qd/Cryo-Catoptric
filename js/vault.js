@@ -70,9 +70,19 @@ export class VaultEnvironment {
    */
   updateReceivers(dt, hitReceivers) {
     const chargeRate = 0.85; // ~1.2s of beam contact to activate
-    for (const [label, state] of Object.entries(this.receiverStates)) {
+    const labels = Object.keys(this.receiverStates);
+    for (let i = 0; i < labels.length; i++) {
+      const label = labels[i];
+      const state = this.receiverStates[label];
       if (state.activated) continue;
-      if (hitReceivers.has(label)) {
+
+      // In Level 4, receiver only charges when its linked barrier is in CYAN phase
+      let canCharge = true;
+      if (this.level === 4 && this.colorBarriers[i]) {
+        canCharge = this._getBarrierPhase(this.colorBarriers[i]).name === 'CYAN';
+      }
+
+      if (hitReceivers.has(label) && canCharge) {
         state.charge = Math.min(1, state.charge + dt * chargeRate);
         if (state.charge >= 1) {
           state.activated = true;
@@ -83,7 +93,6 @@ export class VaultEnvironment {
     }
 
     // Heat-transfer pathway: distribute concentrated heat from activated receivers to adjacent ones
-    const labels = Object.keys(this.receiverStates);
     for (let i = 0; i < labels.length - 1; i++) {
       const src = this.receiverStates[labels[i]];
       const dst = this.receiverStates[labels[i + 1]];
@@ -648,8 +657,13 @@ export class VaultEnvironment {
     const pulse = 0.65 + 0.35 * Math.sin(this.time * 2.6);
 
     ctx.save();
-    for (const r of receivers) {
+    for (let i = 0; i < receivers.length; i++) {
+      const r = receivers[i];
       const state = this.receiverStates[r.label] || { charge: 0, activated: false };
+      const linkedPhase =
+        this.level === 4 && this.colorBarriers[i]
+          ? this._getBarrierPhase(this.colorBarriers[i])
+          : null;
 
       // Outer housing ring
       ctx.beginPath();
@@ -657,7 +671,11 @@ export class VaultEnvironment {
       ctx.fillStyle = state.activated ? '#183b4e' : '#102438';
       ctx.fill();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = state.activated ? '#ffe999' : 'rgba(125, 226, 255, 0.55)';
+      ctx.strokeStyle = state.activated
+        ? '#ffe999'
+        : linkedPhase
+          ? linkedPhase.color
+          : 'rgba(125, 226, 255, 0.55)';
       ctx.stroke();
 
       // Charge progress arc
