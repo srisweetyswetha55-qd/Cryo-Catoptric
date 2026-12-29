@@ -21,6 +21,10 @@
           <span class="hud-label">LEVEL</span>
           <span id="hud-level" class="hud-value">1</span>
         </div>
+        <div class="hud-stat hud-objective">
+          <span class="hud-label">OBJECTIVE</span>
+          <span id="hud-objective" class="hud-value">Activate Receivers: 0 / 2</span>
+        </div>
         <button id="btn-pause" class="btn btn-icon" type="button" title="Pause (Esc / P)">
           &#10074;&#10074;
         </button>
@@ -51,10 +55,10 @@
       </div>
     </div>
 
-    <!-- Game Over Overlay -->
+    <!-- Game Over / Level Complete Overlay -->
     <div id="gameover-overlay" class="overlay hidden" aria-hidden="true">
       <div class="panel">
-        <h2 class="panel-title">GAME OVER</h2>
+        <h2 id="gameover-title" class="panel-title">LEVEL 1 COMPLETE</h2>
         <p class="final-score-label">Final Score: <span id="final-score">0</span></p>
         <div class="menu-actions">
           <button id="btn-restart" class="btn btn-primary" type="button">Play Again</button>

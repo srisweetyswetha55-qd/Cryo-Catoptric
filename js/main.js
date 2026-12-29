@@ -24,7 +24,9 @@ const overlays = {
 
 const hudScore = document.getElementById('hud-score');
 const hudLevel = document.getElementById('hud-level');
+const hudObjective = document.getElementById('hud-objective');
 const finalScore = document.getElementById('final-score');
+const gameoverTitle = document.getElementById('gameover-title');
 
 function syncOverlays(activeState) {
   for (const [state, el] of Object.entries(overlays)) {
@@ -37,6 +39,15 @@ function syncOverlays(activeState) {
 function updateHud(data) {
   hudScore.textContent = String(Math.floor(data.score));
   hudLevel.textContent = String(data.level);
+  const { activated, total } = vault.getActivationProgress();
+  hudObjective.textContent = `Activate Receivers: ${activated} / ${total}`;
+}
+
+function startNewRun() {
+  stateManager.resetSession();
+  vault.resetReceivers();
+  reflector.reset(canvasManager.width * 0.16, canvasManager.height * 0.5);
+  stateManager.setState(GameState.PLAYING);
 }
 
 // Register State Behaviors
@@ -50,11 +61,6 @@ stateManager.registerState(GameState.MENU, {
 });
 
 stateManager.registerState(GameState.PLAYING, {
-  onEnter() {
-    if (stateManager.previousState === GameState.MENU || stateManager.previousState === GameState.GAME_OVER) {
-      reflector.reset(canvasManager.width * 0.16, canvasManager.height * 0.5);
-    }
-  },
   update(dt, data) {
     data.elapsedTime += dt;
     const bounds = vault.getCollisionBounds(canvasManager.width, canvasManager.height);
@@ -63,11 +69,19 @@ stateManager.registerState(GameState.PLAYING, {
     vault.update(dt, canvasManager.width, canvasManager.height);
     reflector.update(dt, bounds);
     solarBeam.update(dt, canvasManager.width, canvasManager.height, reflector, bounds, receivers);
+    vault.updateReceivers(dt, solarBeam.hitReceivers);
 
     if (solarBeam.hitReceivers.size > 0) {
       data.score += dt * 100 * solarBeam.hitReceivers.size;
     }
+
+    const { activated, total } = vault.getActivationProgress();
     updateHud(data);
+
+    if (activated >= total) {
+      gameoverTitle.textContent = 'LEVEL 1 COMPLETE';
+      stateManager.setState(GameState.GAME_OVER);
+    }
   },
   render(ctx, width, height) {
     vault.render(ctx, width, height);
@@ -99,10 +113,7 @@ stateManager.subscribe((nextState) => {
 });
 
 // UI Button Bindings
-document.getElementById('btn-start').addEventListener('click', () => {
-  stateManager.resetSession();
-  stateManager.setState(GameState.PLAYING);
-});
+document.getElementById('btn-start').addEventListener('click', startNewRun);
 
 document.getElementById('btn-pause').addEventListener('click', () => {
   if (stateManager.currentState === GameState.PLAYING) {
@@ -116,19 +127,13 @@ document.getElementById('btn-resume').addEventListener('click', () => {
   }
 });
 
-document.getElementById('btn-restart-pause').addEventListener('click', () => {
-  stateManager.resetSession();
-  stateManager.setState(GameState.PLAYING);
-});
+document.getElementById('btn-restart-pause').addEventListener('click', startNewRun);
 
 document.getElementById('btn-quit').addEventListener('click', () => {
   stateManager.setState(GameState.MENU);
 });
 
-document.getElementById('btn-restart').addEventListener('click', () => {
-  stateManager.resetSession();
-  stateManager.setState(GameState.PLAYING);
-});
+document.getElementById('btn-restart').addEventListener('click', startNewRun);
 
 document.getElementById('btn-menu').addEventListener('click', () => {
   stateManager.setState(GameState.MENU);
@@ -145,8 +150,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === ' ' || e.key === 'Enter') {
     if (stateManager.currentState === GameState.MENU) {
       e.preventDefault();
-      stateManager.resetSession();
-      stateManager.setState(GameState.PLAYING);
+      startNewRun();
     }
   }
 });

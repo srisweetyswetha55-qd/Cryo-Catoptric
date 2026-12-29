@@ -98,6 +98,10 @@ body {
   color: var(--accent-ice);
 }
 
+.hud-objective {
+  margin-right: auto;
+}
+
 /* Panels */
 .panel {
   background: var(--bg-panel);

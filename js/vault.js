@@ -9,6 +9,49 @@ export class VaultEnvironment {
     this.particleCount = 55;
     this.time = 0;
     this._initialized = false;
+    this.receiverStates = {
+      'SR-01': { charge: 0, activated: false },
+      'SR-02': { charge: 0, activated: false },
+    };
+  }
+
+  /**
+   * Resets all solar receiver activation states.
+   */
+  resetReceivers() {
+    for (const key of Object.keys(this.receiverStates)) {
+      this.receiverStates[key].charge = 0;
+      this.receiverStates[key].activated = false;
+    }
+  }
+
+  /**
+   * Updates receiver charge based on active beam hits.
+   * @param {number} dt
+   * @param {Set<string>} hitReceivers
+   */
+  updateReceivers(dt, hitReceivers) {
+    const chargeRate = 0.85; // ~1.2s of beam contact to activate
+    for (const [label, state] of Object.entries(this.receiverStates)) {
+      if (state.activated) continue;
+      if (hitReceivers.has(label)) {
+        state.charge = Math.min(1, state.charge + dt * chargeRate);
+        if (state.charge >= 1) {
+          state.activated = true;
+        }
+      } else {
+        state.charge = Math.max(0, state.charge - dt * 0.25);
+      }
+    }
+  }
+
+  /**
+   * Returns count of activated receivers and total receivers.
+   */
+  getActivationProgress() {
+    const values = Object.values(this.receiverStates);
+    const activated = values.filter((s) => s.activated).length;
+    return { activated, total: values.length };
   }
 
   /**
@@ -220,29 +263,40 @@ export class VaultEnvironment {
 
     ctx.save();
     for (const r of receivers) {
+      const state = this.receiverStates[r.label] || { charge: 0, activated: false };
+
       // Outer housing ring
       ctx.beginPath();
       ctx.arc(r.x, r.y, 24, 0, Math.PI * 2);
-      ctx.fillStyle = '#102438';
+      ctx.fillStyle = state.activated ? '#183b4e' : '#102438';
       ctx.fill();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = 'rgba(125, 226, 255, 0.55)';
+      ctx.strokeStyle = state.activated ? '#ffe999' : 'rgba(125, 226, 255, 0.55)';
       ctx.stroke();
 
+      // Charge progress arc
+      if (state.charge > 0) {
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, 28, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * state.charge);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = state.activated ? '#ffe999' : '#5ce1e6';
+        ctx.stroke();
+      }
+
       // Photovoltaic / cryo-solar core glow
-      const glow = ctx.createRadialGradient(r.x, r.y, 2, r.x, r.y, 20);
-      glow.addColorStop(0, `rgba(255, 230, 140, ${0.85 * pulse})`);
-      glow.addColorStop(0.5, `rgba(92, 225, 230, ${0.45 * pulse})`);
+      const glow = ctx.createRadialGradient(r.x, r.y, 2, r.x, r.y, state.activated ? 26 : 20);
+      glow.addColorStop(0, `rgba(255, 230, 140, ${(state.activated ? 1 : 0.85) * pulse})`);
+      glow.addColorStop(0.5, `rgba(92, 225, 230, ${(state.activated ? 0.65 : 0.45) * pulse})`);
       glow.addColorStop(1, 'rgba(92, 225, 230, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(r.x, r.y, 20, 0, Math.PI * 2);
+      ctx.arc(r.x, r.y, state.activated ? 26 : 20, 0, Math.PI * 2);
       ctx.fill();
 
       // Core node
       ctx.beginPath();
-      ctx.arc(r.x, r.y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffe999';
+      ctx.arc(r.x, r.y, state.activated ? 9 : 7, 0, Math.PI * 2);
+      ctx.fillStyle = state.activated ? '#fff6cc' : '#ffe999';
       ctx.fill();
     }
     ctx.restore();
