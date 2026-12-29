@@ -536,6 +536,12 @@ export class VaultEnvironment {
    * Returns overheating thermal exhaust zones for Level 3.
    */
   getOverheatZones(width, height) {
+    if (this.level === 5) {
+      return [
+        { x: width * 0.42, y: height * 0.68, radius: 42 },
+        { x: width * 0.74, y: height * 0.34, radius: 40 },
+      ];
+    }
     if (this.level !== 3) return [];
     return [
       { x: width * 0.36, y: height * 0.68, radius: 44 },

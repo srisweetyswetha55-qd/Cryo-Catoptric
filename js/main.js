@@ -65,7 +65,9 @@ function updateHud(data) {
     hudObjective.textContent = `Activate Receivers: ${activated} / ${total}`;
   }
   hudEnergy.textContent = `${Math.round(data.energy ?? 100)}%`;
-  hudTemp.textContent = `${Math.round(data.temperature ?? -20)}°C`;
+  const temp = Math.round(data.temperature ?? -20);
+  hudTemp.textContent = `${temp}°C`;
+  hudTemp.style.color = temp >= 75 ? '#ff5268' : '';
 }
 
 function startNewRun(level = 1) {
@@ -133,10 +135,12 @@ stateManager.registerState(GameState.PLAYING, {
     }
 
     // Power consumption & cryo-capacitor recharge
+    const drainRate = data.level === 5 ? 16 : 12;
+    const rechargeRate = data.level === 5 ? 5 : 8;
     if (anyActivity) {
-      data.energy = Math.max(0, (data.energy ?? 100) - dt * 12);
+      data.energy = Math.max(0, (data.energy ?? 100) - dt * drainRate);
     } else {
-      data.energy = Math.min(100, (data.energy ?? 100) + dt * 8);
+      data.energy = Math.min(100, (data.energy ?? 100) + dt * rechargeRate);
     }
 
     solarBeam.update(dt, canvasManager.width, canvasManager.height, [...reflectors, ...relays], bounds, receivers);
@@ -174,11 +178,12 @@ stateManager.registerState(GameState.PLAYING, {
     const level3Complete = data.level !== 3 || (activated >= total && melted >= 1);
     updateHud(data);
 
+    const maxTemp = data.level === 5 ? 90 : 100;
     if ((data.integrity ?? 100) <= 0) {
       gameoverTitle.textContent = 'CRYO FRACTURE FAILURE';
       btnNextLevel.classList.add('hidden');
       stateManager.setState(GameState.GAME_OVER);
-    } else if ((data.temperature ?? -20) >= 100) {
+    } else if ((data.temperature ?? -20) >= maxTemp) {
       gameoverTitle.textContent = 'THERMAL OVERLOAD';
       btnNextLevel.classList.add('hidden');
       stateManager.setState(GameState.GAME_OVER);
